@@ -55,26 +55,49 @@ fun ConversationScreen(
     onAttach: (() -> Unit)? = null,
 ) {
     val state by model.state.collectAsState()
+    val commands =
+        ReplyCommands(
+            onInsert = model::insert,
+            onSendOption = model::sendOption,
+            onOpen = model::openReply,
+            onShrink = { model.showReply(Reply.Shown.STRIP) },
+            onGrow = { model.showReply(Reply.Shown.SHEET) },
+            onEnd = model::endReply,
+        )
     ConversationScreen(
         state,
         model.composer,
-        ConversationActions(onSend = model::send, onAttach = onAttach),
+        ConversationActions(onSend = model::send, onAttach = onAttach, reply = commands),
         modifier = modifier,
-    )
+    ) { Reply(state, model.ask, commands) }
     UnsentAlert(state.unsent, onDismiss = model::clearUnsent)
 }
 
 // ConversationActions is what the composer's buttons do: Send hands its words on, and Attach, drawn only with an
-// action, opens the picker.
+// action, opens the picker. reply is what the suggestion groups, the reply sheet and the strip do.
 class ConversationActions(
     val onSend: () -> Unit = {},
     val onAttach: (() -> Unit)? = null,
+    val reply: ReplyCommands = ReplyCommands(),
+)
+
+// ReplyCommands is what the person does with a message's suggestions, each handed to the model: fill the composer with
+// an option (onInsert), send an option of the message whose row has a key (onSendOption), open the reply sheet on that
+// message (onOpen), shrink the sheet into the strip (onShrink), grow it back (onGrow), and end the reply (onEnd).
+class ReplyCommands(
+    val onInsert: (String) -> Unit = {},
+    val onSendOption: (String, String) -> Unit = { _, _ -> },
+    val onOpen: (String) -> Unit = {},
+    val onShrink: () -> Unit = {},
+    val onGrow: () -> Unit = {},
+    val onEnd: () -> Unit = {},
 )
 
 // The bottom inset rides on the keyboard (imePadding), so the timeline shrinks in the same frame as the keyboard rises,
 // and the timeline's own drag hides the keyboard (imeNestedScroll). reply is what answers a message over the composer,
-// offered only the room between the bar and the composer, so the composer stays in view whatever it answers; the
-// screen draws none of its own, since what opens it is the row's suggestions. Until the first snapshot arrives,
+// offered only the room between the bar and the composer, so the composer stays in view whatever it answers: by
+// default the reply sheet the state's reply shows, with an Ask field of its own, or the strip it shrinks to, and
+// nothing while the person replies to no message. Until the first snapshot arrives,
 // rows is null and the timeline draws nothing, so its first frame is complete (RFC 6.4). The composer keeps its words
 // until the model takes them, and once either stream fails, what they gave stays under the failure. Where the source
 // takes no message, its read-only line is the bottom bar in the composer's place, filling down behind the system's
@@ -86,7 +109,7 @@ fun ConversationScreen(
     composer: TextFieldState,
     actions: ConversationActions,
     modifier: Modifier = Modifier,
-    reply: @Composable () -> Unit = {},
+    reply: @Composable () -> Unit = { Reply(state, rememberTextFieldState(), actions.reply) },
 ) {
     val foot = state.foot
     val chat = state.chat
@@ -104,7 +127,7 @@ fun ConversationScreen(
         bottomBar = { if (foot == Foot.ReadOnly) ReadOnlyLine() },
     ) { bars ->
         ConversationColumn(
-            timeline = { if (rows != null) Timeline(rows, Modifier.fillMaxSize().testTag(TIMELINE)) },
+            timeline = { if (rows != null) Timeline(rows, Modifier.fillMaxSize().testTag(TIMELINE), actions.reply) },
             reply = reply,
             composer = {
                 if (foot is Foot.Composer) {
@@ -207,7 +230,7 @@ private fun ConversationScreenWaitingPreview() {
 }
 
 // A group the account may post in and send files to; with no picker yet, the screen draws no Attach.
-private val sampleChat =
+internal val sampleChat =
     ChatRow(
         title = "Book club",
         initials = "BC",
@@ -235,7 +258,7 @@ private val sampleRows =
             .copy(run = RunPosition.LAST),
     )
 
-private fun makeSampleMessage(
+internal fun makeSampleMessage(
     key: String,
     sender: String,
     text: String,

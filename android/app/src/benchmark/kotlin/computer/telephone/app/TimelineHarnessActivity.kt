@@ -51,8 +51,8 @@ import kotlin.time.Duration.Companion.milliseconds
 // the generated codec, as it decodes the bound core's, and the screen draws them through the same fold. The first
 // update is the snapshot; each later one plays INTERVAL after the one before. The activity is single-top, so the
 // benchmark's next start of it arrives as a new intent, which opens the reply sheet if it is closed and closes it if
-// it is open, as suggestions will move it. The toggle and the message it answers, the newest from someone else, are
-// the harness's alone: the product screen only offers the sheet its room.
+// it is open. The toggle and the message it answers, the newest from someone else, are the harness's alone, given to
+// the screen's reply slot: the product screen opens the sheet from its model, on a tap on a row's suggestions.
 class TimelineHarnessActivity : ComponentActivity() {
     private var sheetOpen by mutableStateOf(false)
 

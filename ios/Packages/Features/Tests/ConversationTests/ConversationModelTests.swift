@@ -1,6 +1,5 @@
 import CoreClient
 import DesignSystem
-import Synchronization
 import Testing
 
 @testable import Conversation
@@ -65,10 +64,10 @@ import Testing
     @Test func theTimelineIsTheChatsNewestPage() async {
         let asked = Recorder<ObserveTimelineRequest>()
         let row = TimelineRow.makeSample("Are you still coming tonight?")
-        var core = Self.makeCore(capabilities: ChatCapabilities(send: true))
+        var core = FakeCoreAPI.makeChat(capabilities: ChatCapabilities(send: true))
         core.onObserveTimeline = { request in
             asked.record(request)
-            return Self.makeStream(row)
+            return .makeSnapshot(row)
         }
         let model = ConversationModel(core: core, chatKey: "chat")
         await model.observe()
@@ -84,7 +83,7 @@ import Testing
     }
 
     @Test func aChatThatTakesNoMessageShowsTheReadOnlyLine() async {
-        let core = Self.makeCore(capabilities: ChatCapabilities(attach: true))
+        let core = FakeCoreAPI.makeChat(capabilities: ChatCapabilities(attach: true))
         let model = ConversationModel(core: core, chatKey: "chat")
         await model.observe()
         #expect(model.foot == .readOnly)
@@ -92,44 +91,12 @@ import Testing
 
     @Test func attachShowsOnlyWhileTheChatTakesFiles() async {
         let files = ConversationModel(
-            core: Self.makeCore(capabilities: ChatCapabilities(send: true, attach: true)), chatKey: "chat")
+            core: FakeCoreAPI.makeChat(capabilities: ChatCapabilities(send: true, attach: true)), chatKey: "chat")
         await files.observe()
         #expect(files.foot == .composer(attach: true))
         let text = ConversationModel(
-            core: Self.makeCore(capabilities: ChatCapabilities(send: true)), chatKey: "chat")
+            core: FakeCoreAPI.makeChat(capabilities: ChatCapabilities(send: true)), chatKey: "chat")
         await text.observe()
         #expect(text.foot == .composer(attach: false))
-    }
-
-    /// A core whose chat has these capabilities and whose timeline holds one row, each stream ending after a snapshot.
-    private static func makeCore(capabilities: ChatCapabilities) -> FakeCoreAPI {
-        let row = TimelineRow.makeSample("Are you still coming tonight?")
-        var core = FakeCoreAPI()
-        core.onObserveChat = { request in
-            makeStream(
-                ChatRow(
-                    key: request.chatKey, title: "Aisyah", kind: .direct, capabilities: capabilities, initials: "A",
-                    history: ChatHistory(sync: .default)))
-        }
-        core.onObserveTimeline = { _ in makeStream(row) }
-        return core
-    }
-
-    private nonisolated static func makeStream<Row>(_ row: Row) -> AsyncThrowingStream<Observed<Row>, any Error> {
-        AsyncThrowingStream { stream in
-            stream.yield(.snapshot([row]))
-            stream.finish()
-        }
-    }
-}
-
-/// Recorder keeps what the fake core was asked, in order, from whichever task asked it.
-private final class Recorder<Request: Sendable>: Sendable {
-    private let requests = Mutex<[Request]>([])
-
-    var all: [Request] { requests.withLock { $0 } }
-
-    func record(_ request: Request) {
-        requests.withLock { $0.append(request) }
     }
 }

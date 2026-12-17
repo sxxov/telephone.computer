@@ -6,7 +6,9 @@ import SwiftUI
 private let readOnlySentence = "You can't send messages to this chat."
 
 /// ConversationScreen is one chat (Route.conversation): its bar, its timeline, and the composer, or the line that says
-/// the source takes no message here (RFC 6.4). It is pushed on the app's stack, whose bar it fills.
+/// the source takes no message here (RFC 6.4). It is pushed on the app's stack, whose bar it fills. A message with
+/// suggestions draws its group in its cell; the reply sheet, or the strip it shrinks to, stands over the composer while
+/// the person replies to one, as the model holds it.
 public struct ConversationScreen: View {
     @State private var model: ConversationModel
     /// The calendar a message's time and day are read in.
@@ -15,7 +17,12 @@ public struct ConversationScreen: View {
 
     /// onAttach opens the attachment picker. Attach is drawn only while the chat takes files and there is a picker.
     public init(core: any CoreAPI, chatKey: String, onAttach: (() -> Void)? = nil) {
-        _model = State(initialValue: ConversationModel(core: core, chatKey: chatKey))
+        self.init(model: ConversationModel(core: core, chatKey: chatKey), onAttach: onAttach)
+    }
+
+    /// A screen over a model made elsewhere, as a preview makes one already replying.
+    init(model: ConversationModel, onAttach: (() -> Void)? = nil) {
+        _model = State(initialValue: model)
         self.onAttach = onAttach
     }
 
@@ -24,10 +31,19 @@ public struct ConversationScreen: View {
             CollectionTimeline(feed: model.feed) { row in
                 // Only a row that opens a day draws its day, so the others format none.
                 let day = row.opensDay ? row.sentAt.formatDay(relativeTo: .now, in: calendar) : ""
-                TimelineCell(row, time: row.sentAt.formatTime(in: calendar), day: day)
+                TimelineCell(
+                    row, time: row.sentAt.formatTime(in: calendar), day: day,
+                    reply: ReplyActions(
+                        onInsert: { model.insert($0) },
+                        onSend: { words in Task { await model.send(words, answering: row.key) } },
+                        onMore: { model.openReply(to: row.key) }))
             }
         } reply: {
-            EmptyView()
+            ContentSwitch(model.reply, motion: .rise) { reply in
+                if let reply, let row = model.replyRow {
+                    replyView(reply.shown, row: row)
+                }
+            }
         } composer: {
             foot
         }
@@ -54,6 +70,20 @@ public struct ConversationScreen: View {
             message: { unsent in Text(unsent.explanation) }
         )
         .task { await model.observe() }
+    }
+
+    /// The reply sheet on the message replied to, or the strip it has shrunk to.
+    @ViewBuilder private func replyView(_ shown: ConversationModel.ReplyShown, row: TimelineRow) -> some View {
+        switch shown {
+        case .sheet:
+            ReplySheet(
+                message: row, time: row.sentAt.formatTime(in: calendar), options: model.replyOptions,
+                ask: $model.askWords, onPick: { model.insert($0.text) }, onCollapse: { model.shrinkReply() })
+        case .strip:
+            ReplyStrip(
+                quote: row.summary, suggestions: model.replyCount, onOpen: { model.growReply() },
+                onClose: { model.endReply() })
+        }
     }
 
     @ViewBuilder private var foot: some View {
@@ -134,6 +164,71 @@ extension ConversationModel.Unsent {
         }
     }
 
+    /// A message with suggestions in a chat: their group in its bubble's place, the first option with its Send.
+    public struct ConversationScreenSuggestions: View {
+        public init() {}
+
+        public var body: some View {
+            NavigationStack { ConversationScreen(model: makeSuggestionsModel()) }
+        }
+    }
+
+    /// The reply sheet open on the message, over the composer.
+    public struct ConversationScreenReplySheet: View {
+        public init() {}
+
+        public var body: some View {
+            let model = makeSuggestionsModel()
+            model.openReply(to: question.key)
+            return NavigationStack { ConversationScreen(model: model) }
+        }
+    }
+
+    /// The sheet shrunk into the strip, with the options' count, and the first option's words in the composer.
+    public struct ConversationScreenReplyStrip: View {
+        public init() {}
+
+        public var body: some View {
+            let model = makeSuggestionsModel()
+            model.openReply(to: question.key)
+            model.shrinkReply()
+            model.insert(lunchWords[0])
+            return NavigationStack { ConversationScreen(model: model) }
+        }
+    }
+
+    /// The question the suggestion samples answer, and its options.
+    private let lunchWords = [
+        "Yes! 12:15 at the usual place?", "Can we push it to Friday instead?",
+        "Yes, I'll book the place near the station",
+    ]
+    private let question = TimelineRow.makeSample("Are we still on for lunch tomorrow?") {
+        $0.key = "question"
+        $0.suggestions = .makeSample(lunchWords)
+    }
+
+    /// A model of a short chat whose newest message has suggestions, all of one earlier day, so its chip says the same
+    /// date with its year on whatever day it is drawn.
+    private func makeSuggestionsModel() -> ConversationModel {
+        let day = ISO8601DateFormatter().date(from: "2025-11-08T09:00:00Z")!
+        let rows = [
+            TimelineRow.makeSample("Morning! Are you around this week?") {
+                $0.key = "morning"
+                $0.opensDay = true
+            },
+            .makeSample("Mostly, yes", fromMe: true) { $0.key = "reply" },
+            question,
+        ].map { row in
+            var sent = row
+            sent.sentAt = day
+            return sent
+        }
+        var core = FakeCoreAPI()
+        core.onObserveChat = { _ in .makeStream([.makePreview("Aisyah", initials: "A")]) }
+        core.onObserveTimeline = { _ in .makeStream(rows) }
+        return ConversationModel(core: core, chatKey: "aisyah")
+    }
+
     /// A chat whose stream failed after its first page.
     public struct ConversationScreenFailed: View {
         public init() {}
@@ -151,6 +246,9 @@ extension ConversationModel.Unsent {
     #Preview("Waiting") { ConversationScreenWaiting() }
     #Preview("ShortChat") { ConversationScreenShortChat() }
     #Preview("Failed") { ConversationScreenFailed() }
+    #Preview("Suggestions") { ConversationScreenSuggestions() }
+    #Preview("ReplySheet") { ConversationScreenReplySheet() }
+    #Preview("ReplyStrip") { ConversationScreenReplyStrip() }
 
     extension AsyncThrowingStream where Failure == any Error {
         /// A stream whose first update is a snapshot of rows, and which then stays open as the core's does.

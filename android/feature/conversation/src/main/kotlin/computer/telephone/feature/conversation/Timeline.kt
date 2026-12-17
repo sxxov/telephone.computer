@@ -21,6 +21,8 @@ import computer.telephone.core.client.MessageStatus
 import computer.telephone.core.client.ObserveTimelineRequest
 import computer.telephone.core.client.TimelineRow
 import computer.telephone.core.client.foldRows
+import computer.telephone.design.system.CellActions
+import computer.telephone.design.system.ReplyActions
 import computer.telephone.design.system.TimelineCell
 import computer.telephone.design.system.Tokens
 import computer.telephone.design.system.formatDay
@@ -58,6 +60,7 @@ fun CoreAPI.observeTimelineRows(request: ObserveTimelineRequest): Flow<List<Time
 internal fun Timeline(
     rows: List<TimelineRow>,
     modifier: Modifier = Modifier,
+    reply: ReplyCommands = ReplyCommands(),
 ) {
     val state = rememberLazyListState()
     // Whether the newest row is in view and at rest, as the list was last laid out.
@@ -90,12 +93,24 @@ internal fun Timeline(
             key = { row -> row.key },
             contentType = { row -> row.fromMe },
         ) { row ->
+            val actions =
+                remember(row.key, reply) {
+                    CellActions(
+                        reply =
+                            ReplyActions(
+                                onInsert = reply.onInsert,
+                                onSend = { words -> reply.onSendOption(words, row.key) },
+                                onMore = { reply.onOpen(row.key) },
+                            ),
+                    )
+                }
             TimelineCell(
                 row,
                 time.format(row.sentAt),
                 // Only a row that opens a day draws its day, so the others format none.
                 if (row.opensDay) formatDay(row.sentAt, Instant.now(), zone, locale) else "",
                 Modifier.animateItem(),
+                actions,
             )
         }
     }

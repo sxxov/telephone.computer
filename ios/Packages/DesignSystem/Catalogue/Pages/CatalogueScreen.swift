@@ -48,5 +48,8 @@ struct CatalogueScreen: Identifiable {
         CatalogueScreen("ConversationScreen", "Waiting", ConversationScreenWaiting()),
         CatalogueScreen("ConversationScreen", "ShortChat", ConversationScreenShortChat()),
         CatalogueScreen("ConversationScreen", "Failed", ConversationScreenFailed()),
+        CatalogueScreen("ConversationScreen", "Suggestions", ConversationScreenSuggestions()),
+        CatalogueScreen("ConversationScreen", "ReplySheet", ConversationScreenReplySheet()),
+        CatalogueScreen("ConversationScreen", "ReplyStrip", ConversationScreenReplyStrip()),
     ]
 }
