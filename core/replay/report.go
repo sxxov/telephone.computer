@@ -29,7 +29,7 @@ const reportUnnamedTextTimeRule = "unnamed-text-time"
 // attribute read as a time is told from its siblings, which share the path. formatEntryName names only a key the scrub
 // keeps as a token, so the report holds nothing the recording does not.
 func formatReportPath(f field) string {
-	if !f.isGoMapEntry() {
+	if !f.hasKeptMapKey() {
 		return f.path
 	}
 	return strings.TrimSuffix(f.path, goMapEntrySuffix) + "{" + f.name + "}"

@@ -293,8 +293,8 @@ type field struct {
 // goMapEntrySuffix ends the path of a Go map's value (findGoMapFields): every value of one map shares that path.
 const goMapEntrySuffix = "{}"
 
-// isGoMapEntry reports a Go map's value under a key the scrub keeps as a token: formatEntryName names no other key.
-func (f field) isGoMapEntry() bool {
+// formatEntryName names a map's key only when the scrub keeps it as a token.
+func (f field) hasKeptMapKey() bool {
 	return f.name != "" && strings.HasSuffix(f.path, goMapEntrySuffix)
 }
 
@@ -485,7 +485,7 @@ func isTimeString(rule treatment, f field, value string) bool {
 // text may be content, whose keyed digits are right, and which no rule should
 // name a time.
 func isUnnamedTimeString(rule treatment, f field, value string) bool {
-	if rule != fillText || !f.isGoMapEntry() || isTimestampName(f.name) || isSizeName(f.name) || !isDigits(value) {
+	if rule != fillText || !f.hasKeptMapKey() || isTimestampName(f.name) || isSizeName(f.name) || !isDigits(value) {
 		return false
 	}
 	n, ok := parseDecimal(value)
