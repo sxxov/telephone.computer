@@ -45,9 +45,13 @@ const (
 	// chat key and the sender id, which hashing candidate phone numbers reverses. Never log it or send it to Sentry
 	// (NF-12).
 	SenderRef Domain = "sender_ref.v1"
-	// ReviewedRecording is a recording's exact bytes, as the stamp of the person who reviewed it holds them
-	// (core/replay): a stamp passes only the bytes reviewed.
-	ReviewedRecording Domain = "reviewed_recording.v1"
+	// ReviewedText is a reviewed file's exact bytes when they are UTF-8, a recording's or a golden's, as the stamp of
+	// the person who reviewed it holds them (core/replay): a stamp passes only the bytes reviewed. Its value keeps the
+	// name it had when only recordings were stamped, so no stamp changes.
+	ReviewedText Domain = "reviewed_recording.v1"
+	// ReviewedBytes is a reviewed file's exact bytes, in hex, as its stamp holds them when the file is not UTF-8, such as
+	// a database (core/replay): Sum reads a string's invalid UTF-8 as U+FFFD, and hex reads every byte.
+	ReviewedBytes Domain = "reviewed_bytes.v1"
 	// StateAnswer names one answer of GetState's by its deterministic protobuf encoding, in hex (server/state): its
 	// ETag.
 	StateAnswer Domain = "state_answer.v1"

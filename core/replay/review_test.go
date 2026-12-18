@@ -22,6 +22,7 @@ import (
 
 	"telephone.computer/core/harness/recordings"
 	"telephone.computer/core/replay/layout"
+	"telephone.computer/shared/harness/templates"
 )
 
 // Nothing recorded is committed unreviewed: every recording under testdata
@@ -140,6 +141,81 @@ func TestEveryReplayGoldenCarriesTheApproversStamp(t *testing.T) {
 	if len(problems) != 9 {
 		t.Errorf("found %q; want one problem for each of the nine", problems)
 	}
+}
+
+// A database under a network's testdata, such as an upgrade fixture's, is held to the Approver's stamp by where it sits,
+// as any file there is, and the stamp covers its exact bytes: an unstamped one fails the sweep, and so does a stamped one
+// with a byte changed where no row shows it, from one byte that is not UTF-8 to another, which a digest of text would
+// read alike, as U+FFFD. Its stamped neighbour passes.
+func TestADatabaseUnderTestdataIsHeldToAStampOverItsExactBytes(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]func(path string) error{
+		"unstamped":                            func(path string) error { return os.Remove(path + layout.StampSuffix) },
+		"a byte changed where no row shows it": func(path string) error { return setFreeByte(path, 0xff) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			testdata := t.TempDir()
+			data := filepath.Join(testdata, "whatsapp", "upgrade", "pins", "data")
+			kept, changed := filepath.Join(data, "core.sqlite"), filepath.Join(data, "networks", "whatsapp.sqlite")
+			for _, path := range []string{kept, changed} {
+				templates.WriteDatabase(t, path, "CREATE TABLE chat (title TEXT)", "INSERT INTO chat VALUES ('lorem ipsum')")
+				if err := errors.Join(setFreeByte(path, 0xfe), ApproveReviewOutput(path, ReviewApprover)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := change(changed); err != nil {
+				t.Fatal(err)
+			}
+			problems, err := findUnstampedOutput(testdata, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(problems) != 1 || !strings.Contains(problems[0], changed) {
+				t.Errorf("found %q; want one problem, with %s", problems, changed)
+			}
+		})
+	}
+}
+
+// Approval refuses what the review cannot show whole: a database with an anomaly, and bytes that are neither a database
+// nor UTF-8 text, which nothing shows. It stamps neither.
+func TestApprovalRefusesWhatTheReviewCannotShowWhole(t *testing.T) {
+	t.Parallel()
+	for name, write := range map[string]func(t *testing.T, path string) error{
+		"a database with a journal beside it": func(t *testing.T, path string) error {
+			templates.WriteDatabase(t, path, "CREATE TABLE chat (title TEXT)")
+			return os.WriteFile(path+"-wal", []byte("pages"), 0o600)
+		},
+		"bytes that are no database": func(_ *testing.T, path string) error {
+			return os.WriteFile(path, []byte{0xfe, 0xff}, 0o600)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "core.sqlite")
+			if err := write(t, path); err != nil {
+				t.Fatal(err)
+			}
+			if err := ApproveReviewOutput(path, ReviewApprover); err == nil {
+				t.Error("approved")
+			}
+			if _, err := os.Stat(path + layout.StampSuffix); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("a stamp was written: %v", err)
+			}
+		})
+	}
+}
+
+// setFreeByte sets a byte in the free space of the last page of the database at path, whose one small row sits at the
+// page's end, so no row shows the change.
+func setFreeByte(path string, value byte) error {
+	database, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	database[len(database)-1024] = value
+	return os.WriteFile(path, database, 0o600)
 }
 
 // rewrite changes typed values in a recording, line by line, and writes each
@@ -422,23 +498,25 @@ func TestAStampCoversExactlyTheReviewedBytes(t *testing.T) {
 }
 
 // The digest reads a byte that is not UTF-8 as U+FFFD, so a stamp for a recording holding U+FFFD would cover one
-// holding that byte in its place; a recording that is not UTF-8 is refused instead.
+// holding that byte in its place if both were hashed as text; bytes that are not UTF-8 are hashed as bytes instead, so
+// the stamp does not pass them, and the review refuses a recording that is not UTF-8.
 func TestAStampForUFFFDDoesNotCoverAByteThatIsNotUTF8(t *testing.T) {
 	t.Parallel()
 	recording := recordings.ReadCase(t, whatsApp, "app-send-audio")
 	path := recordings.Stage(t, recording, cleanReport)
-	reviewed, err := HashForReview(append(bytes.Clone(recording), "\uFFFD"...))
-	if err != nil {
-		t.Fatal(err)
-	}
+	reviewed := HashForReview(append(bytes.Clone(recording), "\uFFFD"...))
 	stamp, err := encodeStamp(ReviewStamp{Digest: reviewed, Reviewer: ReviewApprover, Reviewed: "2026-11-03"})
 	err = errors.Join(err, os.WriteFile(path+layout.StampSuffix, stamp, 0o600))
 	for _, invalid := range []byte{0xfe, 0xff} {
-		if err := errors.Join(err, os.WriteFile(path, append(bytes.Clone(recording), invalid), 0o600)); err != nil {
+		changed := append(bytes.Clone(recording), invalid)
+		if err := errors.Join(err, os.WriteFile(path, changed, 0o600)); err != nil {
 			t.Fatal(err)
 		}
-		if err := CheckReview(path); err == nil || !strings.Contains(err.Error(), "not UTF-8") {
+		if err := CheckReview(path); err == nil || !strings.Contains(err.Error(), "changed since") {
 			t.Errorf("the stamp for a recording ending in U+FFFD passed one ending in the byte %#x: %v", invalid, err)
+		}
+		if _, err := ReviewRecording(changed, nil); err == nil || !strings.Contains(err.Error(), "not UTF-8") {
+			t.Errorf("the review read a recording ending in the byte %#x: %v", invalid, err)
 		}
 	}
 }

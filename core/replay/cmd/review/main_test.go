@@ -10,6 +10,7 @@ import (
 
 	"telephone.computer/core/harness/recordings"
 	"telephone.computer/core/replay"
+	"telephone.computer/shared/harness/templates"
 )
 
 // clean is the report of a recording whose recorder lost nothing.
@@ -81,5 +82,30 @@ func TestAFolderWhereNothingWaitsIsAnError(t *testing.T) {
 	t.Parallel()
 	if err := run(&bytes.Buffer{}, []string{t.TempDir()}, "", false, ""); err == nil {
 		t.Error("an empty folder passed review")
+	}
+}
+
+// A database waiting in a folder, whatever its name, is shown as replay.ReviewDatabase reads it, every row, and stamped
+// through the approval a golden takes, for its exact bytes. A file there that is neither text nor a database is shown
+// by nothing, so the run stops at it and stamps it not.
+func TestADatabaseInAFolderIsShownRowByRowAndStamped(t *testing.T) {
+	t.Parallel()
+	folder := t.TempDir()
+	path := filepath.Join(folder, "data", "networks", "whatsapp.db")
+	templates.WriteDatabase(t, path, "CREATE TABLE portal (name TEXT)", "INSERT INTO portal VALUES ('lorem ipsum')")
+	var out bytes.Buffer
+	if err := run(&out, []string{folder}, "", true, replay.ReviewApprover); err != nil {
+		t.Fatal(err)
+	}
+	if want := "== " + path + "\ndatabase digest "; !strings.HasPrefix(out.String(), want) ||
+		!strings.Contains(out.String(), "\n  name=\"lorem ipsum\"\n") || replay.CheckReview(path) != nil {
+		t.Errorf("the database was not shown row by row and stamped:\n%s", out.String())
+	}
+	opaque := filepath.Join(folder, "data", "blob.bin")
+	if err := os.WriteFile(opaque, []byte{0xfe, 0xff}, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if run(&bytes.Buffer{}, []string{folder}, "", true, replay.ReviewApprover) == nil || replay.CheckReview(opaque) == nil {
+		t.Error("bytes nothing shows were stamped")
 	}
 }

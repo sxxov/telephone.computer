@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -155,5 +157,34 @@ func TestAFailingOpenerFailsEveryOpen(t *testing.T) {
 		if _, err := tmpl.bytes(); err == nil || !strings.Contains(err.Error(), "0001_baseline.sql") {
 			t.Errorf("the template = %v; want the migration's error", err)
 		}
+	}
+}
+
+// A written database holds what its statements wrote, a pragma among them on the one connection they share, and its
+// writer leaves nothing beside it, a write-ahead database's log included.
+func TestAWrittenDatabaseHoldsItsRowsAndNothingBesideIt(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "data", "core.sqlite")
+	WriteDatabase(t, path, "PRAGMA journal_mode = WAL", "PRAGMA secure_delete = OFF", "CREATE TABLE t (a TEXT)",
+		"INSERT INTO t VALUES ('kept'), ('deleted')", "DELETE FROM t WHERE a = 'deleted'")
+	written, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(written), "deleted") {
+		t.Error("the deleted row's text is gone: secure_delete = OFF did not hold for the statements after it")
+	}
+	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
+		if _, err := os.Stat(path + suffix); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("the writer left %s beside the database: %v", suffix, err)
+		}
+	}
+	db, err := OpenMattn(t.Context(), database.FormatSQLiteURI(path, "mode=ro"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows int
+	if err := errors.Join(db.QueryRow("SELECT count(*) FROM t WHERE a = 'kept'").Scan(&rows), db.Close()); err != nil || rows != 1 {
+		t.Errorf("%d kept rows, %v; want 1", rows, err)
 	}
 }

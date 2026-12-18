@@ -83,6 +83,29 @@ func OpenMattn(_ context.Context, path string) (*sql.DB, error) {
 	return sql.Open("sqlite3", path)
 }
 
+// WriteDatabase writes a SQLite file at path, making its folder, by running each statement in order over Mattn on one
+// connection, so a pragma holds for the statements after it, and closes it, leaving nothing beside the file: a database
+// a test then reads as a file, as the replay review reads a committed one.
+func WriteDatabase(t testing.TB, path string, statements ...string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	db, err := OpenMattn(t.Context(), database.FormatSQLiteURI(path, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	for _, statement := range statements {
+		if _, err := db.ExecContext(t.Context(), statement); err != nil {
+			t.Fatal(errors.Join(err, db.Close()))
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Empty is the template of Mattn's empty files.
 var Empty = New(OpenMattn)
 

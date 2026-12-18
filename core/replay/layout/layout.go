@@ -5,7 +5,8 @@
 //
 // A network's seed case sits at core/networks/<network>/testdata/<case>/recording.jsonl (RFC §9.1), the security
 // engineer's stamp beside it at recording.jsonl.review, and the recorder's report, never committed, at
-// recording.report.json beside the recording it counts. A golden made from a recording is stamped the same way.
+// recording.report.json beside the recording it counts. Output made from a recording, a golden or a database, is
+// stamped the same way, whatever its name.
 package layout
 
 import "strings"
@@ -17,13 +18,16 @@ const (
 	// Extension is a recording's: one JSON object per line.
 	Extension = ".jsonl"
 	CaseFile  = "recording" + Extension
-	// Golden is the extension of output made from a recording, such as a replay's, which carries a stamp too.
-	Golden = ".golden"
 	// StampSuffix is what a stamp's path appends to the path of the file it covers.
 	StampSuffix = ".review"
 )
 
 const reportExtension = ".report.json"
+
+// IsReport reports whether path is a recorder's report (ReportPath), which no stamp covers, as it is never committed.
+func IsReport(path string) bool {
+	return strings.HasSuffix(path, reportExtension)
+}
 
 // ReportPath is where the recorder's report of the recording at path sits: beside it, <start>.report.json for
 // <start>.jsonl.

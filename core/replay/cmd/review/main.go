@@ -1,12 +1,15 @@
 // Command review prints the diff summary of each scrubbed recording waiting for a stamp, the step a person takes before
 // a recording is committed (RFC §9.2), and with -approve stamps each one's exact bytes as reviewed. Output made from a
-// recording, a replay's golden, is printed whole and stamped the same way. A folder stands for every recording and
-// golden under it that the Approver's stamp does not cover, so what is read is everything stamped.
+// recording is shown as replay.ReviewOutput reads it, a replay's golden whole and an upgrade fixture's database every
+// row, and stamped the same way. A folder stands for every file under it that the Approver's stamp does not cover, as
+// the sweep holds every file under a network's testdata, but stamps and recorder reports: what is read is everything
+// stamped.
 //
 //	go run ./core/replay/cmd/review [-against committed.jsonl] recording.jsonl
 //	go run ./core/replay/cmd/review core/networks/whatsapp/testdata
 //	go run ./core/replay/cmd/review -approve -reviewer NAME core/networks/whatsapp/testdata/app-sends
 //	go run ./core/replay/cmd/review -approve -reviewer NAME core/replay/testdata/whatsapp
+//	go run ./core/replay/cmd/review -approve -reviewer NAME core/networks/whatsapp/testdata/upgrade/<pins>
 package main
 
 import (
@@ -50,8 +53,8 @@ func run(out io.Writer, args []string, against string, approve bool, reviewer st
 	}
 	for _, path := range paths {
 		summary, stamp := review, replay.ApproveReview
-		if filepath.Ext(path) == layout.Golden {
-			summary, stamp = readWhole, replay.ApproveReviewOutput
+		if filepath.Ext(path) != layout.Extension {
+			summary, stamp = readOutput, replay.ApproveReviewOutput
 		}
 		text, err := summary(path, against)
 		if err == nil {
@@ -70,8 +73,9 @@ func run(out io.Writer, args []string, against string, approve bool, reviewer st
 	return nil
 }
 
-// listWaiting returns the files args name: each file as given, and every recording (.jsonl) and golden under each
-// folder that the Approver's stamp does not cover. A folder where none waits names none; no file at all is an error.
+// listWaiting returns the files args name: each file as given, and every file under each folder that the Approver's
+// stamp does not cover, but a stamp and a recorder's report. A folder where none waits names none; no file at all is an
+// error.
 func listWaiting(args []string) ([]string, error) {
 	var paths []string
 	for _, arg := range args {
@@ -84,8 +88,8 @@ func listWaiting(args []string) ([]string, error) {
 			continue
 		}
 		err = filepath.WalkDir(arg, func(path string, entry fs.DirEntry, err error) error {
-			ext := filepath.Ext(path)
-			if err == nil && !entry.IsDir() && (ext == layout.Extension || ext == layout.Golden) && replay.CheckReview(path) != nil {
+			if err == nil && !entry.IsDir() && filepath.Ext(path) != layout.StampSuffix && !layout.IsReport(path) &&
+				replay.CheckReview(path) != nil {
 				paths = append(paths, path)
 			}
 			return err
@@ -95,20 +99,16 @@ func listWaiting(args []string) ([]string, error) {
 		}
 	}
 	if len(paths) == 0 {
-		return nil, errors.New("review: no recording waits for a stamp")
+		return nil, errors.New("review: no file waits for a stamp")
 	}
 	slices.Sort(paths)
 	return slices.Compact(paths), nil
 }
 
-// readWhole returns the golden at path, under its path, all of it: what its stamp covers, which nothing decodes to
-// summarise.
-func readWhole(path, _ string) (string, error) {
-	output, err := os.ReadFile(path)
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("== %s\n%s", path, output), nil
+// readOutput returns the output at path, under its path, as replay.ReviewOutput shows it.
+func readOutput(path, _ string) (string, error) {
+	shown, err := replay.ReviewOutput(path)
+	return fmt.Sprintf("== %s\n%s", path, shown), err
 }
 
 // review is the summary of the recording at path, under its path, against the committed recording at against when

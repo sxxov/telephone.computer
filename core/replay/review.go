@@ -52,11 +52,10 @@ type Review struct {
 // previous is not nil.
 func ReviewRecording(recording, previous []byte) (Review, error) {
 	review := Review{ByType: map[string]int{}, Withheld: map[string]int{}}
-	sum, err := HashForReview(recording)
-	if err != nil {
-		return review, err
+	if !utf8.Valid(recording) {
+		return review, errors.New("replay: the recording is not UTF-8, as the recorder writes one")
 	}
-	review.Digest = sum
+	review.Digest = HashForReview(recording)
 	lines, err := splitLines(recording)
 	if err != nil {
 		return review, err
@@ -196,14 +195,15 @@ func writeReviewCounts(out *strings.Builder, title string, counts map[string]int
 	}
 }
 
-// HashForReview returns the digest a stamp holds of a recording's exact bytes: shared/digest's, under its own domain. A
-// recording is UTF-8, as the recorder writes it; any other bytes are refused, because the digest reads invalid UTF-8 as
-// U+FFFD, and two recordings that differ there would share a stamp.
-func HashForReview(recording []byte) (string, error) {
-	if !utf8.Valid(recording) {
-		return "", errors.New("replay: the recording is not UTF-8, as the recorder writes one")
+// HashForReview returns the digest a stamp holds of a file's exact bytes: shared/digest's, of UTF-8 text, as every
+// recording and golden is, under the domain stamps have always used, and of any other bytes, such as a database's, in
+// hex under a domain of their own. The digest reads a string's invalid UTF-8 as U+FFFD, so such bytes are never hashed
+// as text, where two files that differ there would share a stamp; the two domains keep a text and other bytes apart.
+func HashForReview(file []byte) string {
+	if utf8.Valid(file) {
+		return digest.Sum(digest.ReviewedText, string(file))
 	}
-	return digest.Sum(digest.ReviewedRecording, string(recording)), nil
+	return digest.SumBytes(digest.ReviewedBytes, file)
 }
 
 // ReviewStamp records that a person reviewed a recording's summary and approved
@@ -247,22 +247,46 @@ func ApproveReview(path, reviewer string) error {
 	return writeStamp(path, review.Digest, reviewer)
 }
 
-// ApproveReviewOutput stamps a file of output made from reviewed recordings, such as a replay's golden, as reviewed by
-// reviewer, who must be the ReviewApprover: the stamp CheckReview reads, for the file's exact bytes. Nothing decodes
-// such a file, so the reviewer reads it whole, as the review command prints it.
+// ApproveReviewOutput stamps a file of output made from reviewed recordings, such as a replay's golden or an upgrade
+// fixture's database, as reviewed by reviewer, who must be the ReviewApprover: the stamp CheckReview reads, for the
+// file's exact bytes. It refuses what ReviewOutput cannot show, and a database with an anomaly.
 func ApproveReviewOutput(path, reviewer string) error {
 	if reviewer != ReviewApprover {
 		return fmt.Errorf("replay: only %s approves output made from a recording, not %q", ReviewApprover, reviewer)
 	}
-	output, err := os.ReadFile(path)
+	_, sum, anomalies, err := reviewOutput(path)
 	if err != nil {
 		return err
 	}
-	sum, err := HashForReview(output)
-	if err != nil {
-		return err
+	if anomalies > 0 {
+		return fmt.Errorf("replay: the database has %d anomalies; fix them before approving", anomalies)
 	}
 	return writeStamp(path, sum, reviewer)
+}
+
+// ReviewOutput returns what a person reads of a file of output made from reviewed recordings before approving it. Nothing
+// decodes such a file to summarise it as a recording is, so a SQLite database (by its header, whatever its name) is
+// shown as ReviewDatabase reads it, every row, and any other file whole, which must be UTF-8 text: other bytes nothing
+// shows, and approval refuses.
+func ReviewOutput(path string) (string, error) {
+	shown, _, _, err := reviewOutput(path)
+	return shown, err
+}
+
+// reviewOutput is ReviewOutput's reading of the output at path, with the digest its stamp holds and the count of
+// anomalies that refuse its approval.
+func reviewOutput(path string) (shown, sum string, anomalies int, err error) {
+	output, err := os.ReadFile(path)
+	switch {
+	case err != nil:
+		return "", "", 0, err
+	case isDatabase(output):
+		review, err := ReviewDatabase(path)
+		return review.String(), review.Digest, len(review.Anomalies), err
+	case !utf8.Valid(output):
+		return "", "", 0, errors.New("replay: neither UTF-8 text nor a SQLite database, so nothing shows it for review")
+	}
+	return string(output), HashForReview(output), 0, nil
 }
 
 // writeStamp writes the stamp of the file at path, whose digest is sum, beside it, dated today in UTC.
@@ -329,9 +353,8 @@ func readStamp(path string) (ReviewStamp, error) {
 	return stamp, nil
 }
 
-// CheckReview reports whether the file at path, a recording or output made
-// from one (ApproveReviewOutput), carries the Approver's dated stamp for its exact
-// bytes.
+// CheckReview reports whether the file at path, a recording or output made from one (ApproveReviewOutput), a database
+// among them, carries the Approver's dated stamp for its exact bytes. It reads only bytes, never a database's rows.
 func CheckReview(path string) error {
 	recording, err := os.ReadFile(path)
 	if err != nil {
@@ -343,10 +366,7 @@ func CheckReview(path string) error {
 	} else if err != nil {
 		return err
 	}
-	sum, err := HashForReview(recording)
-	if err != nil {
-		return err
-	}
+	sum := HashForReview(recording)
 	if _, err := time.Parse(time.DateOnly, stamp.Reviewed); stamp.Reviewer != ReviewApprover || err != nil {
 		return fmt.Errorf("replay: %s is stamped by %q on %q, not by %s on a date", path, stamp.Reviewer, stamp.Reviewed, ReviewApprover)
 	}
