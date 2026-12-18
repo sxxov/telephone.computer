@@ -22,10 +22,11 @@ import (
 type Package struct {
 	ImportPath string
 	Module     *struct{ Path string }
+	CgoFiles   []string
 }
 
 // PackageFields are Package's fields, as ListPackageArgs takes them.
-const PackageFields = "ImportPath,Module"
+const PackageFields = "ImportPath,Module,CgoFiles"
 
 // ListPackageArgs returns the go command's arguments that list every package a build of patterns links, its exact
 // import graph for the target in the environment, with the packages their tests link when tests is set. It prints the

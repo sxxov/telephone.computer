@@ -267,7 +267,7 @@ description = "Record clean-commit evidence for Go race, iOS L3, L5, L6 bindings
 run = "go run ./tools/cmd/nightly"
 
 [tasks."check:licence"]
-description = "Fail if the server's build links a module that tools/lint/licence forbids, such as a GPL-family one"
+description = "Fail if the server's build links a module that tools/lint/licence forbids, such as a GPL-family one, or the apps' core build holds C that scope.Cgo does not name"
 extends = "go-check"
 run = "go run ./tools/cmd/reuse go run ./tools/cmd/licence ./server/..."
 
