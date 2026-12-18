@@ -83,11 +83,18 @@ func findHeldBridge(typ reflect.Type, path string, seen map[reflect.Type]bool) s
 	return ""
 }
 
-type loggingNetwork struct{ *network.Connector }
+type loggingNetwork struct {
+	*network.Connector
+	output   *sink.Writer
+	warnings string
+}
 
-func (n loggingNetwork) Init(br *bridgev2.Bridge) {
+func (n *loggingNetwork) Init(br *bridgev2.Bridge) {
+	// Bridge initialization precedes migrations, whose slow transactions can log the same scrubbed warning.
+	before := len(n.output.String())
 	slog.Warn(sink.Sentinel)
 	br.Log.Warn().Str("body", sink.Sentinel).Msg(sink.Sentinel)
+	n.warnings += n.output.String()[before:]
 	n.Connector.Init(br)
 }
 
@@ -105,7 +112,8 @@ func TestCoreStartupDropsContentFromBridgeAndDefaultLogs(t *testing.T) {
 		defaultLog = sync.Once{}
 		logOutput = io.Discard
 	})
-	c := New(app.Host{}.Serve(), nil, &bridge.Network{Connector: loggingNetwork{&network.Connector{ID: "testnet"}}})
+	connector := &loggingNetwork{Connector: &network.Connector{ID: "testnet"}, output: out}
+	c := New(app.Host{}.Serve(), nil, &bridge.Network{Connector: connector})
 	if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}
@@ -114,19 +122,22 @@ func TestCoreStartupDropsContentFromBridgeAndDefaultLogs(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	before := len(out.String())
 	log.Print(sink.Sentinel)
 	slog.Info(sink.Sentinel)
+	prints := out.String()[before:]
 
 	const defaultMessage = "other code logged; its text is dropped"
 	for _, want := range []struct {
+		logs  string
 		line  string
 		count int
 	}{
-		{sink.FormatLine(slog.LevelWarn, defaultMessage) + "}", 1}, // connector initialization
-		{sink.FormatLine(slog.LevelWarn, bridge.UpstreamLogMessage) + "}", 1},
-		{sink.FormatLine(slog.LevelInfo, defaultMessage) + "}", 2},
+		{connector.warnings, sink.FormatLine(slog.LevelWarn, defaultMessage) + "}", 1},
+		{connector.warnings, sink.FormatLine(slog.LevelWarn, bridge.UpstreamLogMessage) + "}", 1},
+		{prints, sink.FormatLine(slog.LevelInfo, defaultMessage) + "}", 2},
 	} {
-		if count := strings.Count(out.String(), want.line); count != want.count {
+		if count := strings.Count(want.logs, want.line); count != want.count {
 			t.Fatalf("found %d occurrences of %s, want %d", count, want.line, want.count)
 		}
 		sink.Clean(t, out, want.line)
