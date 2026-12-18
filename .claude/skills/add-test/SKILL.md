@@ -94,6 +94,8 @@ description: Write a test of product code, named for the behaviour and placed by
 
 ## Anti-patterns
 - A retry, or a longer timeout, for a flaky test: fix it or delete it within a day.
+- Waiting for a line only one outcome of a race logs: a call its client's deadline ends goes on in the server, so
+  after the test's next step it may end either way. Wait for a line every outcome writes.
 - Reading source or `docs/`: read the package's own `testdata/<file>`, or call the code.
 - A hand-written protocol payload: a recorded cassette or replay, or bytes from generated types.
 - Pinning an internal shape (a private struct, a call order, a dp value): assert behaviour at the seam.

@@ -155,6 +155,8 @@ func TestAnotherMembersAskOfTheSameWordsRunsItsOwnAnswer(t *testing.T) {
 
 // The asker's retry of an Ask joins the answer in flight. While the model writes Ana's options, her second Ask of the
 // same words, whose call ends first, waits on that answer: the stub answers one Ask, so a second run fails the test.
+// The retry's server side outlives its client's deadline, which started first, so once the answer is released it
+// may end as a refusal or with the answer: the log check waits only for the line of Ana's first Ask.
 func TestARetriedAskJoinsTheAnswerInFlight(t *testing.T) {
 	t.Parallel()
 	taken, release := make(chan struct{}), make(chan struct{})
@@ -170,7 +172,7 @@ func TestARetriedAskJoinsTheAnswerInFlight(t *testing.T) {
 	if texts := <-answered; !slices.Equal(texts, []string{afterSix.Text}) {
 		t.Errorf("Ana's Ask answers %d options; want the answer's one", len(texts))
 	}
-	checkAskLog(t, r, calledAsk, `"msg":"call refused","procedure":"`+apiv1connect.SuggestionServiceAskProcedure+`"`)
+	checkAskLog(t, r, calledAsk)
 }
 
 // An Ask is refused before any model call, by the stub's lack of one, for a chat the Space does not share with the
