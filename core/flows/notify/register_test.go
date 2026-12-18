@@ -58,6 +58,10 @@ func TestATokenSetTwiceIsProvenOnceAndGivesEachAccountOneEndpoint(t *testing.T) 
 		if _, err := c.Services.Lifecycle.Foreground(t.Context(), &corev1.ForegroundRequest{}); err != nil {
 			t.Fatal(err)
 		}
+		// Foreground answers once it has started the memory windows' loop, not once the loop has signed the leftover
+		// token out and read the state: without this wait, a loaded machine reaches the core's close first, which ends
+		// the loop before those calls the stub expects.
+		synctest.Wait()
 		set := &corev1.SetPushTokenRequest{Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: pushToken}
 		if _, err := c.Services.Push.SetPushToken(t.Context(), set); err != nil {
 			t.Fatal(err)
