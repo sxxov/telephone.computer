@@ -201,6 +201,26 @@ func (t *stopping) Fatalf(format string, args ...any) {
 	runtime.Goexit()
 }
 
+// The bound counts on the clock the -timeout alarm counts on, and ends no later than it: a machine that sleeps through
+// a run stops both, so a wait the alarm still allows is never ended early. Time.String shows the monotonic reading.
+func TestTheDeadlineIsTheAlarmsAndComesNoLaterThanIt(t *testing.T) {
+	t.Parallel()
+	alarm, ok := t.Deadline()
+	deadline, found := readDeadline()
+	if found != ok {
+		t.Fatalf("readDeadline found a deadline: %v; testing.T's Deadline found one: %v", found, ok)
+	}
+	if !ok {
+		t.Skip("the run has no -timeout")
+	}
+	if deadline.After(alarm) {
+		t.Errorf("readDeadline is %v; want no later than the alarm's %v", deadline, alarm)
+	}
+	if !strings.Contains(deadline.String(), " m=") {
+		t.Errorf("readDeadline is %v, by the wall clock alone; want the monotonic reading the alarm counts on", deadline)
+	}
+}
+
 // A line that never comes fails the test that waits for it, naming the line, before the -timeout alarm, which would
 // name none: here the second of two lines, in a bubble whose clock jumps to the bound once nothing else can run.
 func TestAwaitFailsALineThatNeverComesBeforeTheDeadline(t *testing.T) {

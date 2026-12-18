@@ -177,12 +177,13 @@ func Await(t testing.TB, w *Writer, line string, more ...string) {
 	}
 }
 
-// started is when the test binary started, by the wall clock alone, so a synctest bubble's clock measures from it too.
-// Every package's init runs before the -timeout alarm starts, so a deadline counted from it comes a little early.
-var started = time.Now().Round(0)
+// started is when the test binary started, with its monotonic reading: the -timeout alarm counts on that clock, which
+// stops while the machine sleeps, so a bound counted on the wall clock would end a wait the alarm still allows. Every
+// package's init runs before the alarm starts, so a deadline counted from it comes a little early.
+var started = time.Now()
 
-// readDeadline is when the test binary's -timeout alarm goes off, as testing.T's Deadline reports it, if it has one.
-// It is read from the flag, not from Deadline, which panics in a synctest bubble's test and which testing.TB lacks.
+// readDeadline is when the test binary's -timeout alarm goes off, at or a little before testing.T's Deadline, if it has
+// one. It is read from the flag, not from Deadline, which panics in a synctest bubble's test and which testing.TB lacks.
 func readDeadline() (deadline time.Time, ok bool) {
 	f := flag.Lookup("test.timeout")
 	if f == nil {
