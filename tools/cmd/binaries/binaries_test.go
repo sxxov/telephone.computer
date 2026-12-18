@@ -40,6 +40,22 @@ func TestFindOnTheFixture(t *testing.T) {
 	fixture.Lint(t, "testdata", driver.SlashMark, nil, find)
 }
 
+// An allowance outlives no file: a path the allowlist names that the tree does not hold is a finding at that path, so
+// deleting an allowed file without its entry fails the check, and one the tree holds is none.
+func TestFindReportsAnAllowedPathTheTreeDoesNotHold(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	fixture.Write(t, root, map[string]string{"README.md": "a database once sat under data/\n"})
+	found, err := Find(root, []string{"README.md"}, []string{"README.md", "data/retired.sqlite"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 1 || found[0].Pos != "data/retired.sqlite:1" ||
+		!strings.Contains(found[0].Message, "allowed but absent") {
+		t.Errorf("found %v; want one finding at data/retired.sqlite:1, allowed but absent", found)
+	}
+}
+
 // spell replaces the Go string a fixture file starts with, when it starts with one, by the bytes the string spells.
 func spell(path string) error {
 	data, err := os.ReadFile(path)
@@ -71,7 +87,7 @@ func TestRun(t *testing.T) {
 			t.Fatal(err)
 		}
 		var out, errs strings.Builder
-		return run(repo.Dir, files, false, &out, &errs), errs.String()
+		return run(repo.Dir, files, nil, false, &out, &errs), errs.String()
 	}
 	if code, errs := check(); code != 0 {
 		t.Fatalf("a tree whose only executable is ignored: exit %d, stderr %q", code, errs)

@@ -122,11 +122,11 @@ func main() {
 		}
 		return
 	}
-	os.Exit(run(".", files, *verbose, os.Stdout, os.Stderr))
+	os.Exit(run(".", files, Allowed, *verbose, os.Stdout, os.Stderr))
 }
 
-func run(root string, files []string, verbose bool, stdout, stderr io.Writer) int {
-	found, err := Find(root, files, Allowed)
+func run(root string, files, allowed []string, verbose bool, stdout, stderr io.Writer) int {
+	found, err := Find(root, files, allowed)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "binaries:", err)
 		return 2
@@ -147,7 +147,8 @@ func run(root string, files []string, verbose bool, stdout, stderr io.Writer) in
 }
 
 // Find returns a finding, at the file's first line, for each of files (slash-separated from root) in one of Formats
-// that allowed does not name.
+// that allowed does not name, and one for each path allowed names that files does not hold, so a file retired by
+// deleting it cannot leave its allowance behind (proposal 0036).
 func Find(root string, files, allowed []string) ([]findings.Finding, error) {
 	var found []findings.Finding
 	for _, file := range files {
@@ -164,6 +165,12 @@ func Find(root string, files, allowed []string) ([]findings.Finding, error) {
 				Message: fmt.Sprintf("%s: build output and data belong in an ignored folder, and a file the "+
 					"repository needs comes by proposal (tools/cmd/binaries.Allowed)", format),
 			})
+		}
+	}
+	for _, file := range allowed {
+		if !slices.Contains(files, file) {
+			found = append(found, findings.Finding{Pos: file + ":1",
+				Message: "allowed but absent: remove it from Allowed (tools/cmd/binaries.Allowed)"})
 		}
 	}
 	return found, nil
