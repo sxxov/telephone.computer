@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"go.mau.fi/libsignal/ecc"
 	"go.mau.fi/libsignal/keys/identity"
@@ -20,6 +22,7 @@ import (
 	"go.mau.fi/whatsmeow/proto/waWa6"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 
 	"telephone.computer/core/replay"
@@ -168,6 +171,34 @@ func (s *Server) SignOutCompanion(companion types.JID) error {
 	s.mu.Unlock()
 	return transport.write(waBinary.Node{Tag: "stream:error", Attrs: waBinary.Attrs{"code": "401"},
 		Content: []waBinary.Node{{Tag: "conflict", Attrs: waBinary.Attrs{"type": "device_removed"}}}})
+}
+
+// PauseCompanion bans the companion's account temporarily, as WhatsApp's temporary ban does: the socket it is logged in on
+// closes, and each login it tries from then on gets the connect failure whatsmeow takes for a temporary ban, which says
+// the ban lasts expire. The companion stays among its account's Linked devices and keeps its keys, since a ban that
+// ends gives the account back.
+func (s *Server) PauseCompanion(companion types.JID, expire time.Duration) error {
+	s.mu.Lock()
+	open := s.findLoginLocked(companion)
+	if open == nil {
+		s.mu.Unlock()
+		return ErrNoLogin
+	}
+	s.paused[companion] = expire
+	open.closed = true
+	s.wakeAwaitsLocked()
+	s.mu.Unlock()
+	s.closeSocket(open.conn)
+	return nil
+}
+
+// refusePausedCompanion answers a paused companion's login as WhatsApp answers a login during a temporary ban, with how
+// long the ban lasts in whole seconds.
+func refusePausedCompanion(transport *noiseTransport, expire time.Duration) error {
+	return transport.write(waBinary.Node{Tag: "failure", Attrs: waBinary.Attrs{
+		"reason": strconv.Itoa(int(events.ConnectFailureTempBanned)),
+		"code":   strconv.Itoa(int(events.TempBanSentToTooManyPeople)),
+		"expire": strconv.Itoa(int(expire / time.Second))}})
 }
 
 func (s *Server) findCompanionSocket(to types.JID) (*linkedCompanion, *noiseTransport) {

@@ -91,7 +91,8 @@ type Server struct {
 	mu         sync.Mutex
 	sessions   map[*session]struct{}
 	companions map[types.JID]*linkedCompanion
-	saved      map[types.JID]bool // the devices this player stored as linked (saveLinkedDevice)
+	saved      map[types.JID]bool          // the devices this player stored as linked (saveLinkedDevice)
+	paused     map[types.JID]time.Duration // the companions banned temporarily, each with the ban's length (PauseCompanion)
 	phones     map[types.JID]*Phone
 	qr         *pairingOffer
 	offline    bool
@@ -147,6 +148,7 @@ func New(reporter Reporter, dir string) (*Server, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{reporter: reporter, dir: dir, ctx: ctx, intermediate: keys.NewKeyPair(), static: keys.NewKeyPair(),
 		chatPath: chat.Path, webHost: web.Host, sessions: map[*session]struct{}{}, saved: map[types.JID]bool{},
+		paused:     map[types.JID]time.Duration{},
 		companions: map[types.JID]*linkedCompanion{}, phones: map[types.JID]*Phone{}, files: map[string][]byte{},
 		gone: map[string]bool{}, mediaKeys: map[string][]byte{}, failing: map[string]int{},
 		fetches: map[string]int{}, prekeys: map[types.JID]int{}, receipted: map[types.MessageID]bool{},
@@ -282,8 +284,16 @@ func (s *Server) serveSession(open *session) error {
 		lid = companion.lid
 	}
 	known := companion != nil || s.saved[jid]
+	expire, paused := s.paused[jid]
 	s.mu.Unlock()
-	pairing, err := s.greetPairing(transport, payload, lid, known)
+	var pairing *pairingOffer
+	if paused {
+		// The ban is the login's answer, and the companion's socket is never listed as its open login.
+		companion = nil
+		err = refusePausedCompanion(transport, expire)
+	} else {
+		pairing, err = s.greetPairing(transport, payload, lid, known)
+	}
 	if err != nil {
 		return err
 	}
