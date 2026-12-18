@@ -797,7 +797,7 @@ func TestABackgroundWithoutADeadlineAsksTheHostForTheDeadlineTheOSStates(t *test
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				a, b := newClient(closed), newClient(closed)
-				host := app.Host{NoDeadline: tc.fails}
+				host := app.Host{DeadlineFails: tc.fails}
 				if tc.stated != 0 {
 					host.Deadline = a.start.Add(tc.stated)
 				}

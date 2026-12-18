@@ -544,7 +544,7 @@ func (l *Service) probeAccounts(ctx context.Context, deadline time.Time) bool {
 // connections for its grace, backgroundGrace, ending by then too, so a quick return to the app keeps them; then it
 // disconnects every account and returns. A Background without a deadline, which an OS that states none as the app
 // leaves sends, ends by stopBound instead, unless the host states a deadline when its grace asks
-// (readStatedDeadline): iOS states its time only after the move. Foreground ends the grace early, and the
+// (waitToReadStatedDeadline): iOS states its time only after the move. Foreground ends the grace early, and the
 // connections stay; a Background sent before the latest Foreground does nothing, as does one whose deadline passes
 // while it waits for its turn.
 func (l *Service) Background(ctx context.Context, req *corev1.BackgroundRequest) (*corev1.BackgroundResponse, error) {
@@ -573,7 +573,7 @@ func (l *Service) Background(ctx context.Context, req *corev1.BackgroundRequest)
 	}
 	graceEnds := time.Now().Add(backgroundGrace)
 	if !stated {
-		deadline = l.readStatedDeadline(bounded, deadline)
+		deadline = l.waitToReadStatedDeadline(bounded, deadline)
 	}
 	// What follows the read runs under the deadline in force after it, never under bounded, which may have ended.
 	held, cancelHeld := context.WithDeadline(ctx, deadline.Add(-deadlineMargin))
@@ -582,14 +582,14 @@ func (l *Service) Background(ctx context.Context, req *corev1.BackgroundRequest)
 	return &corev1.BackgroundResponse{}, nil
 }
 
-// readStatedDeadline waits until twice deadlineMargin before bound, keeping the connections, then asks the host for the
-// deadline the OS states by then, and returns it, or bound when the OS states none, the read fails, or ctx ends first.
+// waitToReadStatedDeadline waits until twice deadlineMargin before bound, then asks the host for the deadline the OS
+// states by then, and returns it, or bound when the OS states none, the read fails, or ctx ends first.
 // ctx ends deadlineMargin before bound, so the read never delays the disconnect bound calls for, and a Foreground ends
 // ctx, and with it the read, at once (hostCall abandons it). The caller holds the turn, but no lock Call takes: iOS
 // answers on its main thread, which hands a Foreground over through l.sent's lock.
-func (l *Service) readStatedDeadline(ctx context.Context, bound time.Time) time.Time {
-	asked, cancel := context.WithDeadline(ctx, bound.Add(-2*deadlineMargin))
-	<-asked.Done()
+func (l *Service) waitToReadStatedDeadline(ctx context.Context, bound time.Time) time.Time {
+	untilAsk, cancel := context.WithDeadline(ctx, bound.Add(-2*deadlineMargin))
+	<-untilAsk.Done()
 	cancel()
 	res, err := l.host.ReadBackgroundDeadline(ctx, &corev1.ReadBackgroundDeadlineRequest{})
 	if err != nil || res.GetDeadline() == nil {
@@ -731,9 +731,9 @@ func (l *Service) holdConnections(ctx context.Context, d time.Duration) {
 	}
 }
 
-// checkEnded returns why the call ctx runs has ended, or nil while it runs; makePreemptible made ctx. It waits out a
-// Foreground that is ending calls: a call that Foreground ends first can hand the turn to one it has yet to end, and
-// this is how the call that takes it finds out.
+// checkEnded returns why the call ctx runs has ended, or nil while it runs; ctx is, or descends from, the one
+// makePreemptible made, whose cause its children pass on. It waits out a Foreground that is ending calls: a call that
+// Foreground ends first can hand the turn to one it has yet to end, and this is how the call that takes it finds out.
 func (l *Service) checkEnded(ctx context.Context) error {
 	l.sent.Lock()
 	defer l.sent.Unlock()

@@ -59,7 +59,7 @@ func TestHostStatesTheBackgroundDeadlineItsFieldsSay(t *testing.T) {
 	}{
 		"stating none":          {host: app.Host{}},
 		"stating one":           {host: app.Host{Deadline: stated}, deadline: stated},
-		"failing":               {host: app.Host{NoDeadline: true}, err: app.ErrNoDeadline},
+		"failing":               {host: app.Host{DeadlineFails: true}, err: app.ErrDeadlineFails},
 		"stalled then let go":   {host: app.Host{Stall: released}},
 		"stalled over a stated": {host: app.Host{Stall: released, Deadline: stated}},
 	} {
