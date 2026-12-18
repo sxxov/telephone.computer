@@ -39,4 +39,27 @@ nonisolated struct Paging {
     /// What an element's height may move by between screenfuls, as the passes that try other text sizes lay the page
     /// out again.
     static let margin: CGFloat = 24
+
+    /// The longest drag, from drag down by whole points, that leaves no text's top within `edge` of the screen's top,
+    /// tops being where the page's texts start before it, and screenTop the screen's top. Nil when every drag does.
+    /// A shorter drag only adds to the overlap, so each element is still whole on a screenful.
+    static func findDrag(_ drag: CGFloat, clearing tops: [CGFloat], below screenTop: CGFloat) -> CGFloat? {
+        var candidate = drag
+        while candidate > 0 {
+            if !tops.contains(where: { edge.contains($0 - candidate - screenTop) }) {
+                return candidate
+            }
+            candidate -= 1
+        }
+        return nil
+    }
+
+    /// Where a text's top may not stop, from the screen's top. Xcode's contrast audit does not finish on a text
+    /// scrolled out of sight in a sample's own list while its top lies within a point of the screen's top: the
+    /// ReplySheet board at the largest text, whose shrunk sheet's third option has its line "From 3 memories · Family"
+    /// there, hung on all 9 visits with that top at -0.33 to 0.67 pt, passed on all 21 at -6.33 to -0.67 and 1.67 to
+    /// 4.67, and passed at the same stop with that option gone (2026-12-18). The audit cannot tell a text out of sight
+    /// from one in sight, so it keeps every text's top off that edge, with half a point to spare beyond what a screen's
+    /// whole-point stop may round off.
+    static let edge: ClosedRange<CGFloat> = -1...2
 }

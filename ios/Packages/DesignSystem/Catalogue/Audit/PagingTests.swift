@@ -18,6 +18,24 @@ nonisolated final class PagingTests: XCTestCase {
         XCTAssertNil(Paging(room: 685, tallest: 685 - Paging.margin, longest: 437))
     }
 
+    func testADragThatLeavesEveryTextOffTheTopEdgeIsKept() {
+        XCTAssertEqual(Paging.findDrag(425.5, clearing: [100, 500, 900], below: 0), 425.5)
+    }
+
+    func testADragThatWouldStopATextOnTheTopEdgeIsShortenedPastIt() throws {
+        let drag = try XCTUnwrap(Paging.findDrag(425.5, clearing: [100, 425.5 - 0.5], below: 0))
+        XCTAssertEqual(drag, 425.5 - 3)
+        XCTAssertFalse(Paging.edge.contains(425.5 - 0.5 - drag))
+    }
+
+    func testTheEdgeIsMeasuredFromTheScreensTop() {
+        XCTAssertEqual(Paging.findDrag(425.5, clearing: [425.5 + 62], below: 62), 425.5 - 3)
+    }
+
+    func testADragThatCannotLeaveTheEdgeClearHasNone() {
+        XCTAssertNil(Paging.findDrag(2, clearing: [1.5], below: 0))
+    }
+
     func testAScrollingPageWithNoNavigationBarStartsAtTheSafeAreasTop() {
         let screen = CGRect(x: 0, y: 0, width: 402, height: 874)
         XCTAssertEqual(Paging.findTop(of: screen, navigationBottom: nil, safeAreaTop: 62), 62)

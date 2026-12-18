@@ -106,6 +106,9 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         var way: [Int] = [down]
         var sightings: [AuditSighting] = []
         for screenful in 1...Self.screenfuls {
+            // The drag to the next stop, from where the texts start at this one, before the passes that try other text
+            // sizes move the page: the strip sets the next stop from this one, not from where the passes leave it.
+            let drag = down >= 100 ? 0 : try Self.findDrag(paging, from: scroll, on: screen)
             try XCTContext.runActivity(named: "Screenful \(screenful), \(down)% down") { _ in
                 let place = Screenful(isFirst: screenful == 1, isLast: down >= 100)
                 try auditScreenful(app, tally: tally, on: place, bar: bar, sightings: &sightings)
@@ -117,7 +120,7 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
             if down >= 100 {
                 return AuditRun(tally: tally, screenfuls: screenful, sightings: sightings)
             }
-            scrollDown(board ? scroll : app.windows.firstMatch, by: paging.drag / screen.height)
+            scrollDown(board ? scroll : app.windows.firstMatch, by: drag / screen.height)
             let now = Self.readPercent(bar)
             way.append(now)
             if now <= down {
@@ -222,6 +225,25 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         return tallest
     }
 
+    /// The drag to the page's next stop: paging's, shortened where it would stop a text's top on the screen's top edge
+    /// (Paging.edge), by where each text on the page starts now.
+    @MainActor private static func findDrag(
+        _ paging: Paging, from page: XCUIElement, on screen: CGRect
+    ) throws -> CGFloat {
+        var tops: [CGFloat] = []
+        var unread: [any XCUIElementSnapshot] = [try page.snapshot()]
+        while let element = unread.popLast() {
+            unread += element.children
+            if element.elementType == .staticText {
+                tops.append(element.frame.minY)
+            }
+        }
+        guard let drag = Paging.findDrag(paging.drag, clearing: tops, below: screen.minY) else {
+            throw AuditError.noClearStop
+        }
+        return drag
+    }
+
     /// Drags the page down by a share of its height on its AuditStrip, which moves it to an exact stop and holds it
     /// there across the audit's passes, so every run audits the same frames. A drag's own scrolling stops a point or
     /// two either way from run to run, and Xcode's contrast audit hangs at some stops: NetworksScreen.WhatsApp at the
@@ -267,6 +289,7 @@ enum AuditError: LocalizedError {
     case noScreen
     case noElementIdentity
     case tooTall(CGFloat)
+    case noClearStop
 
     var errorDescription: String? {
         switch self {
@@ -275,6 +298,7 @@ enum AuditError: LocalizedError {
         case .noScreen: "The test runner has no window scene to read the screen's size from"
         case .noElementIdentity: "XCTest did not expose the audit element's identity in its query diagnostics"
         case .tooTall(let height): "An element \(Int(height)) pt tall leaves no room to page"
+        case .noClearStop: "Every drag leaves a text's top on the screen's top edge"
         }
     }
 }
