@@ -62,8 +62,11 @@ func (s *Scrubber) noteSealed(path string) {
 	s.note(sealedAgain, path)
 }
 
-// Report says what the scrubber did so far: a count per treatment and field
-// path ("keep types.MessageInfo.Type"). It holds no value.
+// Report says what the scrubber did so far: a count per rule and field path
+// ("keep types.MessageInfo.Type"), the rule a treatment or a finding for the
+// review (unnamed-time, unnamed-text-time). A Go map's value's path carries
+// its key where the scrub keeps that key as a token (formatReportPath). It
+// holds no value.
 func (s *Scrubber) Report() map[string]int {
 	return maps.Clone(s.report)
 }

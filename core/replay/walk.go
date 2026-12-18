@@ -358,7 +358,7 @@ func findProtoMapFields(f field) (key, value field) {
 // findGoMapFields returns where a Go map's keys and values sit: a key under the
 // map's own name, a value under name, its key's (formatEntryName).
 func findGoMapFields(m field, name string) (key, value field) {
-	return field{path: m.path + "{key}", name: m.name, index: -1}, field{path: m.path + "{}", name: name, index: -1}
+	return field{path: m.path + "{key}", name: m.name, index: -1}, field{path: m.path + goMapEntrySuffix, name: name, index: -1}
 }
 
 func (w valueWalk) walkProtoScalar(fd protoreflect.FieldDescriptor, v protoreflect.Value, f field, depth int) protoreflect.Value {

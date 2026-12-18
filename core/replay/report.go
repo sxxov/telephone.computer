@@ -20,20 +20,19 @@ const ReportFailuresKey = "recorder failures"
 const reportUnnamedTimeRule = "unnamed-time"
 
 // reportUnnamedTextTimeRule is the rule of a report entry that counts a string of digits that read as a real time, in a
-// field no name or path names a time (isUnnamedTimeString). The scrubber maps it as text, not rebasing a number by its
-// value alone, which would only shift a phone number; so the recording holds keyed digits that no rule can move back,
-// and the review refuses it even once timePaths names the field: the case is recorded again.
+// stanza's attribute whose key names no time (isUnnamedTimeString). The scrubber maps it as text, not rebasing a number
+// by its value alone, which would only shift a phone number; so the recording holds keyed digits that no rule can move
+// back, and the review refuses it until the key is named a time and the case recorded again.
 const reportUnnamedTextTimeRule = "unnamed-text-time"
 
 // formatReportPath is where a report entry counts a value: its field's path, and for a Go map's value its key, so an
-// attribute read as a time is told from its siblings, which share the path. Only a key the scrub keeps as a token is
-// written, so the report holds nothing the recording does not.
+// attribute read as a time is told from its siblings, which share the path. formatEntryName names only a key the scrub
+// keeps as a token, so the report holds nothing the recording does not.
 func formatReportPath(f field) string {
-	entries, isEntry := strings.CutSuffix(f.path, "{}")
-	if !isEntry || validateRule(keepToken, f.name) != keepToken {
+	if !f.isGoMapEntry() {
 		return f.path
 	}
-	return entries + "{" + f.name + "}"
+	return strings.TrimSuffix(f.path, goMapEntrySuffix) + "{" + f.name + "}"
 }
 
 // ReadReport reads the recorder's report of the recording at path
@@ -61,7 +60,7 @@ type ReportFindings struct {
 	// UnnamedTimes are integers rebased as times by their value alone (reportUnnamedTimeRule), in fields timePaths does
 	// not list yet.
 	UnnamedTimes map[string]int
-	// TextTimes are strings of digits that read as real times, mapped as text in fields named for none
+	// TextTimes are strings of digits that read as real times, mapped as text in attributes whose keys name none
 	// (reportUnnamedTextTimeRule).
 	TextTimes map[string]int
 	Failures  int // observations the recorder lost (ReportFailuresKey)
@@ -77,8 +76,8 @@ func (f ReportFindings) String() string {
 	writeReviewCounts(&out, "dropped", f.Dropped)
 	writeReviewCounts(&out, "rebased as a time by its value alone, so a replay will not move it (list the field in timePaths)",
 		f.UnnamedTimes)
-	writeReviewCounts(&out, "mapped as text though it reads as a time, so a replay serves keyed digits (name the field "+
-		"as a time and record the case again)", f.TextTimes)
+	writeReviewCounts(&out, "mapped as text though it reads as a time, so a replay serves keyed digits (name the "+
+		"attribute's key a time, or record the case without those digits)", f.TextTimes)
 	fmt.Fprintf(&out, "observations lost: %d\n", f.Failures)
 	return out.String()
 }

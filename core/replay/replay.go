@@ -94,8 +94,8 @@ var idPaths = map[string]bool{
 	formatFieldPath(&waE2E.ContextInfo_DataSharingContext_Parameters{}, "intData"): true,
 }
 
-// timePaths are integers, or strings of digits, holding an absolute time
-// whose field's name does not say so.
+// timePaths are integers holding an absolute time whose field's name does
+// not say so.
 var timePaths = map[string]bool{
 	// When the customer last ordered, beside createdAt and modifiedAt.
 	formatFieldPath(&waSyncAction.CustomerDataAction{}, "lastOrder"): true,
@@ -124,8 +124,8 @@ func isIDField(f field) bool {
 	return idPaths[f.path] || isIDName(f.name)
 }
 
-// isTimeField marks an integer or digit string that holds an absolute time,
-// by its path or its name.
+// isTimeField marks an integer that holds an absolute time, by its path or
+// its name.
 func isTimeField(f field) bool {
 	return timePaths[f.path] || isTimestampName(f.name)
 }
@@ -288,6 +288,14 @@ type field struct {
 	name  string
 	index int  // the element's index in a list, or -1
 	named bool // a named string type of whatsmeow's types or events package
+}
+
+// goMapEntrySuffix ends the path of a Go map's value (findGoMapFields): every value of one map shares that path.
+const goMapEntrySuffix = "{}"
+
+// isGoMapEntry reports a Go map's value under a key the scrub keeps as a token: formatEntryName names no other key.
+func (f field) isGoMapEntry() bool {
+	return f.name != "" && strings.HasSuffix(f.path, goMapEntrySuffix)
 }
 
 const appStateIndexPath = "events.AppState.Index"
@@ -464,18 +472,20 @@ func isTimestampName(name string) bool {
 }
 
 // isTimeString reports a string that holds an absolute time as digits, in a
-// field named for a time, by its name or timePaths, whose rule makes it text:
-// the scrubber rebases it as a number, the review checks it as one, and a
-// replay moves it as one.
+// field named for a time whose rule makes it text: the scrubber rebases it as
+// a number, the review checks it as one, and a replay moves it as one.
 func isTimeString(rule treatment, f field, value string) bool {
-	return rule == fillText && isTimeField(f) && isDigits(value)
+	return rule == fillText && isTimestampName(f.name) && isDigits(value)
 }
 
 // isUnnamedTimeString reports a string of digits that reads as a real time,
-// in a field of text named for neither a time nor a size: the scrubber maps
-// it as text, as it maps any digits, so a replay cannot move it.
+// in a stanza's attribute, or any Go map's value under a kept key, named for
+// neither a time nor a size: the scrubber maps it as text, as it maps any
+// digits, so a replay cannot move it. A field of a message is left out: its
+// text may be content, whose keyed digits are right, and which no rule should
+// name a time.
 func isUnnamedTimeString(rule treatment, f field, value string) bool {
-	if rule != fillText || isTimeField(f) || isSizeName(f.name) || !isDigits(value) {
+	if rule != fillText || !f.isGoMapEntry() || isTimestampName(f.name) || isSizeName(f.name) || !isDigits(value) {
 		return false
 	}
 	n, ok := parseDecimal(value)

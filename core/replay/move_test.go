@@ -8,7 +8,6 @@ import (
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
-	"go.mau.fi/whatsmeow/proto/waSyncAction"
 	"go.mau.fi/whatsmeow/proto/waWeb"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -90,20 +89,14 @@ func TestMoveTimesKeepsAnIntegerTheScrubberKept(t *testing.T) {
 }
 
 // A time a stanza holds as digits in a string, its attribute "t", is rebased by the scrubber and moved by a replay
-// onto the start, at its distance from the recording's base; so is one in a field timePaths names, as the scrubber
-// rebases it too.
+// onto the start, at its distance from the recording's base.
 func TestMoveTimesMovesAStringTimeTheScrubberRebased(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, time.December, 16, 9, 0, 0, 0, time.UTC)
 	recorded := strconv.FormatInt(realTime.Unix(), 10)
 	want := strconv.FormatInt(start.Add(realTime.Sub(testBase)).Unix(), 10)
-	scrubber := NewScrubber(testKey, testBase)
-	stanza := scrubber.Scrub(&waBinary.Node{Tag: "message", Attrs: waBinary.Attrs{"t": recorded}}).(*waBinary.Node)
+	stanza := NewScrubber(testKey, testBase).Scrub(&waBinary.Node{Tag: "message", Attrs: waBinary.Attrs{"t": recorded}})
 	if got := MoveTimes(stanza, start).(*waBinary.Node).Attrs["t"]; got != want {
 		t.Errorf("a stanza's time %s replays as %v; want %s", recorded, got, want)
-	}
-	named := field{path: formatFieldPath(&waSyncAction.CustomerDataAction{}, "lastOrder"), name: "lastOrder", index: -1}
-	if got := (timeMover{start: start}).visitString(scrubber.visitString(recorded, named), named); got != want {
-		t.Errorf("a time in a field timePaths names, %s, replays as %s; want %s", recorded, got, want)
 	}
 }

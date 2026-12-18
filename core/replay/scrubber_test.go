@@ -250,19 +250,26 @@ func TestAnIntegerRebasedByItsValueAloneIsReportedApart(t *testing.T) {
 	}
 }
 
-// A string of digits that reads as a real time, in a field named for no time, is mapped as text, as any digits are:
-// rebasing it by its value alone would shift a phone number by a known amount, not hide it. A replay would serve those
-// keyed digits, so the report counts the field apart, and the review refuses the case until the field is named and the
-// case recorded again. A stanza's attributes share one path, so the entry names the attribute's key, a token the
-// recording keeps. A named one is rebased, and is not counted.
+// A string of digits that reads as a real time, in a stanza's attribute named for no time, is mapped as text, as any
+// digits are: rebasing it by its value alone would shift a phone number by a known amount, not hide it. A replay would
+// serve those keyed digits, so the report counts the attribute apart, by its key, as attributes share one path; the
+// review refuses the case until the key is named a time and the case recorded again. A named one is rebased, and is
+// not counted. Nor is a message's body of the same digits: keyed digits are right for content, which no rule should
+// ever name a time.
 func TestAStringTimeInAnUnnamedFieldIsMappedAsTextAndReportedApart(t *testing.T) {
 	t.Parallel()
 	recorded := strconv.FormatInt(realTime.Unix(), 10)
 	scrubber := NewScrubber(testKey, testBase)
 	scrubber.Scrub(&waBinary.Node{Tag: "message", Attrs: waBinary.Attrs{"expiration": recorded, "t": recorded}})
-	report := scrubber.Report()
-	if report["unnamed-text-time binary.Node.Attrs{expiration}"] != 1 || report["unnamed-text-time binary.Node.Attrs{t}"] != 0 {
-		t.Errorf("the report is %v; want the attribute expiration counted once as a time mapped as text, and t not", report)
+	scrubber.Scrub(&waE2E.Message{Conversation: proto.String(recorded)})
+	var counted []string
+	for entry := range scrubber.Report() {
+		if strings.HasPrefix(entry, "unnamed-text-time ") {
+			counted = append(counted, entry)
+		}
+	}
+	if !slices.Equal(counted, []string{"unnamed-text-time binary.Node.Attrs{expiration}"}) {
+		t.Errorf("the report counts %q as times mapped as text; want only the attribute expiration", counted)
 	}
 }
 
