@@ -7,6 +7,7 @@ WACommon.Mention.length
 WAMsgApplication.MessageApplication.Metadata.groupSize
 WAWebProtobufSyncAction.SettingsSyncAction.fontSize
 WAWebProtobufSyncAction.StickerAction.fileLength
+WAWebProtobufSyncAction.StickerAudio.fileLength
 WAWebProtobufsE2E.AudioMessage.fileLength
 WAWebProtobufsE2E.DocumentMessage.fileLength
 WAWebProtobufsE2E.HistorySyncNotification.fileLength

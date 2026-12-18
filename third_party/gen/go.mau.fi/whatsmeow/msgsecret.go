@@ -129,7 +129,7 @@ func SecretEncTypeToMsgSecretType(encType waE2E.SecretEncryptedMessage_SecretEnc
 	case waE2E.SecretEncryptedMessage_POLL_EDIT:
 		return EncSecretPollEdit, nil
 	case waE2E.SecretEncryptedMessage_POLL_ADD_OPTION:
-		return EncSecretPollEdit, nil
+		return EncSecretPollAddOption, nil
 	case waE2E.SecretEncryptedMessage_MESSAGE_EDIT:
 		return EncSecretMessageEdit, nil
 	default:
@@ -361,7 +361,7 @@ func (cli *Client) DecryptSecretEncryptedMessage(ctx context.Context, evt *event
 	if err != nil {
 		return nil, err
 	}
-	plaintext, err :=cli.decryptMsgSecret(ctx, evt, secretType, encMessage, encMessage.GetTargetMessageKey())
+	plaintext, err := cli.decryptMsgSecret(ctx, evt, secretType, encMessage, encMessage.GetTargetMessageKey())
 	if err != nil {
 		return nil, err
 	}

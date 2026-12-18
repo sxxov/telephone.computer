@@ -72,8 +72,12 @@ var zeroedPaths = map[string]bool{
 	// A forwarding metric attached to the message and the invitee's actual guest count.
 	formatFieldPath(&waE2E.ContextInfo{}, "forwardReachScore"):                          true,
 	formatFieldPath(&waWeb.EventInviteAdditionalMetadata{}, "selfAdditionalGuestCount"): true,
-	// History sync leaves this encryption category as an undocumented int32.
-	formatFieldPath(&waHistorySync.Conversation{}, "nonE2EeType"): true,
+	// History sync and the contact actions leave this encryption category as an undocumented int32.
+	formatFieldPath(&waHistorySync.Conversation{}, "nonE2EeType"):    true,
+	formatFieldPath(&waSyncAction.ContactAction{}, "nonE2EeType"):    true,
+	formatFieldPath(&waSyncAction.LidContactAction{}, "nonE2EeType"): true,
+	// A payment gift's random seed belongs to that one gift.
+	formatFieldPath(&waE2E.PaymentGift{}, "seed"): true,
 	// Lyrics' character positions and times describe the original text and recording.
 	formatFieldPath(&waE2E.MusicMessage_Lyrics_Line{}, "startTimeInMS"):            true,
 	formatFieldPath(&waE2E.MusicMessage_Lyrics_Line{}, "endTimeInMS"):              true,
@@ -111,6 +115,9 @@ var timePaths = map[string]bool{
 	// When the AI rate limit lifts, in Unix seconds.
 	formatFieldPath(&waArmadilloMiTransportAdminMessage.MiTransportAdminMessage_XmatGenAIRateLimitUpsell{},
 		"rateLimitUntilSec"): true,
+	// When a label's schedule lets its chats ring or show again, in milliseconds.
+	formatFieldPath(&waSyncAction.LabelScheduleAction{}, "unmutedUntilMS"):  true,
+	formatFieldPath(&waSyncAction.LabelScheduleAction{}, "unhiddenUntilMS"): true,
 }
 
 func isIDField(f field) bool {
@@ -306,6 +313,8 @@ var pathRules = map[string]treatment{
 	"events.PairPasskeyConfirmation.Code":       mapSecret,
 	"types.GroupParticipantAddRequest.Code":     mapSecret,
 	"types.NewsletterThreadMetadata.InviteCode": mapSecret,
+	// The caller writes why they call: content, though its name reads as a token.
+	formatFieldPath(&waE2E.Call_ReasonForCalling{}, "reason"): fillText,
 }
 
 // secretWords mark a field holding key material, a hash of content, or a
