@@ -103,17 +103,19 @@ func (r *linkRun) run(s *Service) {
 			return
 		case unlinking:
 			// The connector linked the account after the user canceled the link, so it goes as any unlinked account goes,
-			// with what it wrote meanwhile. The link's own context has ended by now. A connector names the account by
-			// its login, its id or both.
-			login := step.CompleteParams.UserLoginID
-			if ul := step.CompleteParams.UserLogin; ul != nil {
-				login = ul.ID
-			}
+			// with what it wrote meanwhile. The link's own context has ended by now.
+			login := findCompletedLogin(step)
 			if _, err := s.unlinkAccount(context.WithoutCancel(r.ctx), r.bridge, r.database, r.store, login); err != nil {
 				s.log.ErrorContext(r.ctx, "a late link was not erased", logging.Attr.LogErrClass(err))
 			}
 			return
 		case completed:
+			// The account is recorded now, not at its login's first report, so accounts list in the order they were
+			// linked (ObserveSyncStatus). The link's own context has ended by now.
+			err := bridge.RecordLinkedAccount(context.WithoutCancel(r.ctx), r.bridge, findCompletedLogin(step))
+			if err != nil {
+				s.log.ErrorContext(r.ctx, "a linked account was not recorded", logging.Attr.LogErrClass(err))
+			}
 			if r.relink != "" {
 				// The network's sign-out deleted the old device's keys, but the WAL keeps frames of them until it is
 				// truncated.
@@ -124,6 +126,14 @@ func (r *linkRun) run(s *Service) {
 			return
 		}
 	}
+}
+
+// findCompletedLogin returns the login a complete step linked: a connector names it by the login, its id or both.
+func findCompletedLogin(step *bridgev2.LoginStep) networkid.UserLoginID {
+	if ul := step.CompleteParams.UserLogin; ul != nil {
+		return ul.ID
+	}
+	return step.CompleteParams.UserLoginID
 }
 
 // start starts the link's process: afresh, or on the account it relinks. A relink starts only on an account whose

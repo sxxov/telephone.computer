@@ -249,6 +249,24 @@ func (c *Connector) readLiveAccount(ctx context.Context, q *coredb.Queries, logi
 	return q.ReadAccount(ctx, coredb.ReadAccountParams{Network: c.readNetworkID(), LoginID: string(login)})
 }
 
+// RecordLinkedAccount writes the account of a login a link has just completed, by readLiveAccount's rule, so account
+// ids number in link order whatever order bridgev2's status queues drain in. A login bridgev2 has deleted meanwhile,
+// as an unlink just after the link deletes it, writes nothing, so no erased account comes back. A bridge whose Matrix
+// side is not this one has no account to write.
+func RecordLinkedAccount(ctx context.Context, br *bridgev2.Bridge, login networkid.UserLoginID) error {
+	c, ok := br.Matrix.(*Connector)
+	if !ok {
+		return nil
+	}
+	return c.write(ctx, "linked account", func(q *coredb.Queries) error {
+		_, err := c.readLiveAccount(ctx, q, login)
+		if errors.Is(err, errLoginGone) {
+			return nil
+		}
+		return err
+	})
+}
+
 // SendMessageStatus records what became of the user's command on the network, found by its command id, the event id it
 // went under: a send from this device, which the network took or refused (writeSendOutcome), or the user's reaction or
 // their taking one back (writeReactionOutcome). Any other names a part: a delivery receipt, the recipient's device

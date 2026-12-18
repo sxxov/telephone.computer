@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -12,8 +13,14 @@ import (
 
 	"go.mau.fi/util/l10n"
 	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/database"
+	"maunium.net/go/mautrix/bridgev2/networkid"
+	"maunium.net/go/mautrix/bridgev2/status"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/bridge"
+	"telephone.computer/core/store"
+	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
@@ -261,5 +268,74 @@ func TestEachStepShowsAsTheRunsRowAndSaysWhatTheRunDoesNext(t *testing.T) {
 				t.Errorf("the run keeps the step to check values against: %t; want %t", asks, tc.asks)
 			}
 		})
+	}
+}
+
+// A link records its account as the connector completes it, so accounts number in the order they were linked: before
+// either login's first report reaches the Matrix side, and whatever order bridgev2's status queues then drain in.
+func TestALinkRecordsItsAccountInLinkOrderWhateverOrderItsReportsArriveIn(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		process := newScript()
+		c, stop := startLinking(t, io.Discard, func() bridgev2.LoginProcess { return process })
+		defer stop()
+		ctx := t.Context()
+		br, _, err := c.loadBridge()
+		if err != nil {
+			t.Fatal(err)
+		}
+		user, err := br.GetUserByMXID(ctx, bridge.UserID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var logins []*bridgev2.UserLogin
+		for _, id := range []networkid.UserLoginID{"first", "second"} {
+			link := observeLink(c, startLink(t, c))
+			login, err := user.NewLogin(ctx, &database.UserLogin{ID: id}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			process.expectCall(t, "start", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeComplete, StepID: "done",
+				CompleteParams: &bridgev2.LoginCompleteParams{UserLoginID: id, UserLogin: login}}, nil)
+			if got := link.readShown(t).GetKind().GetComplete().GetAccountKey(); got != canon.FormatAccountKey("testnet", string(id)) {
+				t.Fatalf("link %d did not complete as its account", len(logins)+1)
+			}
+			if err := link.readEnding(t); err != nil {
+				t.Fatal(err)
+			}
+			logins = append(logins, login)
+		}
+		st, err := c.loadStore()
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkLinkOrder(t, st, logins, "before any report")
+		for i := len(logins) - 1; i >= 0; i-- {
+			report := status.BridgeState{StateEvent: status.StateConnecting}.Fill(logins[i])
+			if err := br.Matrix.SendBridgeStatus(ctx, &report); err != nil {
+				t.Fatal(err)
+			}
+		}
+		checkLinkOrder(t, st, logins, "after the reports arrived in reverse")
+	})
+}
+
+// checkLinkOrder fails t unless core.sqlite holds an account for each login, numbered in the order logins lists them.
+func checkLinkOrder(t *testing.T, st *store.Store, logins []*bridgev2.UserLogin, when string) {
+	var ids []int64
+	if err := st.Read(t.Context(), func(q *coredb.Queries) error {
+		for _, login := range logins {
+			row, err := q.FindAccount(t.Context(), coredb.FindAccountParams{Network: "testnet", LoginID: string(login.ID)})
+			if err != nil {
+				return err
+			}
+			ids = append(ids, row.ID)
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("%s, the linked accounts could not be read: %v", when, err)
+	}
+	if !slices.IsSorted(ids) {
+		t.Errorf("%s, the accounts number %v in link order; want ascending", when, ids)
 	}
 }
