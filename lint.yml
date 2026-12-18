@@ -195,6 +195,9 @@ places:
     - server/harden
     - server/sentry
     - core/replay
+    # What the replay review stamps: a network's recordings and what its tests make from them, an upgrade fixture's
+    # databases among them, whose review cannot show everything they hold, so each diff adding one is reviewed too.
+    - core/networks/whatsapp/testdata
     - tools/lint/sensitive
     - tools/lint/content
     - tools/lint/logging
