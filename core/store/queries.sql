@@ -12,6 +12,12 @@ RETURNING id;
 -- name: ListAccountLogins :many
 SELECT login_id FROM account WHERE network = ?;
 
+-- ListAccounts returns every account in the order the accounts were linked, which their ids are (account's
+-- linkRun.run records each as its link completes). It names its columns: an observed read that selected last_data_at,
+-- which every event from the network writes, would read again and again for nothing new.
+-- name: ListAccounts :many
+SELECT network, login_id, name, state FROM account ORDER BY id;
+
 -- ListPushAccounts returns each account's push reference, NULL before its first registration, and the digest of the
 -- gateway token its endpoint was last given for.
 -- name: ListPushAccounts :many

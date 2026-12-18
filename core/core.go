@@ -57,7 +57,7 @@ func New(host corev1.PlatformHostService, transport http.RoundTripper, network *
 		return pushes.ProveToken(ctx, challenge)
 	})
 	pushes = push.New(life.LoadStore, life.LoadSync, log)
-	links := account.New(life.LoadBridgeAndDatabase, life.LoadStore, life.RestartBridge, log)
+	links := account.New(life.LoadBridgeAndDatabase, life.LoadStore, life.ListNetworkNames, life.RestartBridge, log)
 	return &Core{life: life, links: links, Services: corev1.Services{
 		Account:      links,
 		Inbox:        inbox.New(life.LoadStore, life.ListNetworkNames),

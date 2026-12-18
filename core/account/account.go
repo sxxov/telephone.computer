@@ -25,6 +25,8 @@ type Service struct {
 	loadBridge func() (*bridgev2.Bridge, *sql.DB, error)
 	// loadStore returns core.sqlite, or the lifecycle's ErrNotStarted before Start.
 	loadStore func() (*store.Store, error)
+	// listNetworkNames names each network the core runs, by its id.
+	listNetworkNames func() map[string]string
 	// restartBridge stops the bridge, after ending every link in progress through closeLinks, and opens it again; with
 	// drop, over an empty network file (the lifecycle's RestartBridge).
 	restartBridge func(ctx context.Context, closeLinks func(), drop bool) error
@@ -40,10 +42,11 @@ type Service struct {
 }
 
 func New(loadBridge func() (*bridgev2.Bridge, *sql.DB, error), loadStore func() (*store.Store, error),
+	listNetworkNames func() map[string]string,
 	restartBridge func(ctx context.Context, closeLinks func(), drop bool) error, log *slog.Logger,
 ) *Service {
-	return &Service{loadBridge: loadBridge, loadStore: loadStore, restartBridge: restartBridge, log: log,
-		unlinks: make(chan struct{}, 1)}
+	return &Service{loadBridge: loadBridge, loadStore: loadStore, listNetworkNames: listNetworkNames,
+		restartBridge: restartBridge, log: log, unlinks: make(chan struct{}, 1)}
 }
 
 // Close ends every link run, keeping any account it linked, and waits until no connector runs a step, so the bridge can

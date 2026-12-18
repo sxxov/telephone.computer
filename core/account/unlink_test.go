@@ -78,7 +78,8 @@ func startUnlinking(t testing.TB, chats int) *linkedBridge {
 	})
 	u := &linkedBridge{store: s, bridge: br.Bridge, login: br.Accounts[0], client: client}
 	u.service = New(func() (*bridgev2.Bridge, *sql.DB, error) { return br.Bridge, db, nil },
-		func() (*store.Store, error) { return s, nil }, func(_ context.Context, closeLinks func(), drop bool) error {
+		func() (*store.Store, error) { return s, nil }, func() map[string]string { return nil },
+		func(_ context.Context, closeLinks func(), drop bool) error {
 			if !drop {
 				t.Error("unlink restarted the bridge without dropping the network file")
 			}

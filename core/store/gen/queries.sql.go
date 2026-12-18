@@ -1179,6 +1179,48 @@ func (q *Queries) ListAccountLogins(ctx context.Context, network string) ([]stri
 	return items, nil
 }
 
+const listAccounts = `-- name: ListAccounts :many
+SELECT network, login_id, name, state FROM account ORDER BY id
+`
+
+type ListAccountsRow struct {
+	Network string
+	LoginID string
+	Name    string
+	State   string
+}
+
+// ListAccounts returns every account in the order the accounts were linked, which their ids are (account's
+// linkRun.run records each as its link completes). It names its columns: an observed read that selected last_data_at,
+// which every event from the network writes, would read again and again for nothing new.
+func (q *Queries) ListAccounts(ctx context.Context) ([]ListAccountsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAccounts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAccountsRow
+	for rows.Next() {
+		var i ListAccountsRow
+		if err := rows.Scan(
+			&i.Network,
+			&i.LoginID,
+			&i.Name,
+			&i.State,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listChatBar = `-- name: ListChatBar :many
 SELECT c.id, c.key, c.kind = ?1 AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id, h.sync,
   h.pending, h.complete, c.messages AS loaded, c.capabilities, c.membership, c.message_level, c.own_level
