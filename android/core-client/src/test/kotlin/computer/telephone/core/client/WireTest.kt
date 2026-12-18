@@ -5,7 +5,9 @@ import computer.telephone.harness.golden.decodeHex
 import computer.telephone.harness.golden.readLines
 import computer.telephone.harness.golden.readWire
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import java.time.Instant
 import kotlin.test.Test
@@ -166,5 +168,30 @@ class WireTest {
                 assertEquals(listOf(Row("a"), Row("b")), awaitItem())
                 awaitComplete()
             }
+        }
+
+    // The decoder meets the failure just after it gives the snapshot, while the collector's resumption with it waits in
+    // its queue, as a resumption on Main waits on a device: the collector still takes the snapshot, and then the
+    // failure.
+    @Test
+    fun aFailureReachesTheCollectorBehindTheRowsBeforeIt() =
+        runTest {
+            data class Row(
+                override val key: String,
+            ) : ObservedRow
+            val updates: Flow<Observed<Row>> =
+                flow {
+                    emit(Observed.Snapshot(listOf(Row("a"))))
+                    error("the core stopped")
+                }
+            val taken = mutableListOf<String>()
+
+            updates.collectRows(
+                StandardTestDispatcher(testScheduler),
+                onRows = { rows -> taken += rows.joinToString { it.key } },
+                onFailure = { taken += "failed" },
+            )
+
+            assertEquals(listOf("a", "failed"), taken)
         }
 }

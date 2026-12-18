@@ -4,8 +4,11 @@
 package computer.telephone.core.client
 
 import java.net.URLDecoder
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.runningFold
 
@@ -70,6 +73,21 @@ fun <Row : ObservedRow> Observed<Row>.applyTo(list: List<Row>): List<Row> = when
 // the first list is the core's first snapshot, complete.
 fun <Row : ObservedRow> Flow<Observed<Row>>.foldRows(): Flow<List<Row>> =
     runningFold(null as List<Row>?) { rows, update -> update.applyTo(rows.orEmpty()) }.filterNotNull()
+
+// collectRows hands onRows the rows of an observed query each time they change, folded on decoding, so a snapshot of
+// thousands of rows costs the collector's thread nothing. A failure reaches onFailure behind the lists before it: thrown
+// on decoding instead, it would cancel the collector ahead of a list it had not yet taken.
+suspend fun <Row : ObservedRow> Flow<Observed<Row>>.collectRows(
+    decoding: CoroutineDispatcher,
+    onRows: (List<Row>) -> Unit,
+    onFailure: () -> Unit,
+) {
+    foldRows()
+        .map { rows -> Result.success(rows) }
+        .catch { failure -> emit(Result.failure(failure)) }
+        .flowOn(decoding)
+        .collect { folded -> folded.fold(onRows) { onFailure() } }
+}
 
 private fun index(rows: List<ObservedRow>, key: String): Int =
     rows.indexOfFirst { it.key == key }.also { check(it >= 0) { "a change names a row the list does not hold" } }
