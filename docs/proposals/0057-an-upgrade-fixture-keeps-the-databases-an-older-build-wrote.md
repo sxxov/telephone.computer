@@ -1,9 +1,8 @@
 # 0057 · An upgrade fixture keeps the databases an older build wrote
 
-**Status.** Proposed by the mautrix engineer, 2026-12-18, for the chief architect's and the security engineer's
-decision. The branch that adds the first fixture names its two files in `tools/cmd/binaries.Allowed`; it merges only
-once this is accepted and the security engineer has stamped the fixture. **Author.** Mautrix engineer. **Ticket.**
-V2-585.
+**Status.** Accepted by the chief architect, 2026-12-18, with amendments, which this text carries. The security
+engineer's decision on how a database is stamped is pending (V2-586). The fixture's commit merges only after that
+decision is built. **Author.** Mautrix engineer. **Ticket.** V2-585.
 
 ## Problem
 V2-585 proves that a phone keeps every chat, message, read position, timer and login across an upstream bump: a core
@@ -13,29 +12,58 @@ faithful input is the two SQLite files the older build wrote, `core.sqlite` and 
 `Allowed` is empty.
 
 ## Proposal
-- A fixture is a folder `core/networks/whatsapp/testdata/upgrade-from-<pins>/`. It holds the data directory under
-  `data/` and two goldens beside it. `Allowed` names each of the folder's two databases by its path.
-- The files come only from the test's own writer, `go test ./core/flows/upgrade -write-fixture=<pins>`, run in a
-  detached checkout of the commit before a bump. It links a core to the fake WhatsApp server and serves it only the
-  stamped `phone-sends` and `pairing-history` recordings, plus what the test derives from them. It refuses a file
-  with a write-ahead log or journal beside it, so every row is in the file.
-- They hold no real account:
+- **Where a fixture sits.** A fixture is a folder `core/networks/<network>/testdata/upgrade/<pins>/`. It holds the data
+  directory under `data/` and two goldens beside it. `Allowed` names each of its two databases by its path.
+  - Fixtures get a folder of their own because each first-level folder of a network's testdata is a case
+    (`recordings.JoinPath`), and a fixture is not one.
+  - `<pins>` is the module and version that the build which wrote the fixture differs by from the bump after it, such
+    as `mautrix-go-v0.33.0` or `whatsmeow-<revision>`, so two fixtures never share a name.
+- **How it is written.** The files come only from the test's own writer, `go test ./core/flows/upgrade
+  -write-fixture=<pins>`, run in a detached checkout of the commit before a bump.
+  - The writer links a core to the fake WhatsApp server and serves it only the stamped `phone-sends` and
+    `pairing-history` recordings, plus what the test derives from them.
+  - It refuses a file with a write-ahead log or journal beside it, so every row is in the file.
+  - It refuses a name whose folder already exists. A committed fixture records what an older build wrote, and
+    writing it again at newer pins would erase that record, so deleting one is a deliberate step by hand.
+- **What it holds.** No real account:
   - the test number 15550000001;
   - the recordings' scrubbed names and texts;
   - the keys of a companion device that exists only in the fake server (noise, identity, signed prekey and 812
     one-time prekeys), which no WhatsApp server has seen.
-- The security engineer stamps each of the four files at the record-a-replay-case stamp step, as for any output made
-  from recordings, and the sweep in `core/replay/review_test.go` holds them to that stamp.
-- A later bump that may move a store or its JSON writes a new fixture before the bump. That commit adds the new
-  fixture's two paths to `Allowed`, citing this proposal. Earlier fixtures stay, since a phone may skip versions. The
-  owner decides when one is old enough that no phone in the field still holds its pins.
+- **What the goldens show.** Each golden line is a path and a value. A text or bytes value shows as the first 12 hex
+  digits of its digest under a new `shared/digest` domain, `StoredValue`, never as the value. That way a golden holds
+  no content, yet still says whether each value read back unchanged.
+- **Provenance.** The commit that adds a fixture names, in its body:
+  - the commit the fixture was written at;
+  - that commit's mautrix-go, mautrix-whatsapp and whatsmeow versions, and `core/store`'s newest migration.
+  The first fixture's older commit did not hold the writer, so its commit also says how the writer got into that
+  checkout, and that `whatsapp.sqlite`'s bridgev2 version row reads 33.
+- **The stamp, not true today.** The sweep in `core/replay/review_test.go` holds all four files by their place. But
+  `HashForReview` refuses bytes that are not UTF-8, so no stamp can cover a `.sqlite` yet. How a database is stamped is
+  the security engineer's decision (V2-586). The fixture's commit merges only after that decision is built and all
+  four files pass the check it names.
+- **Later bumps.** A later bump that may move a store or its JSON writes a new fixture before the bump. Earlier
+  fixtures stay, since a phone may skip versions. The owner decides when one is old enough that no phone in the field
+  still holds its pins.
+
+## What changes
+- Read RFC §12 ("a file the repository must hold comes by its own proposal into `tools/cmd/binaries.Allowed`, which
+  starts empty") and proposal 0007's allowlist paragraph as this proposal says:
+  - an upgrade fixture's two databases come in under 0057;
+  - each later fixture's commit adds exactly its two paths to `Allowed`, cites 0057, and needs no proposal of its own;
+  - retiring a fixture deletes its folder and its two paths in one commit, and `check:binaries` reports a path in
+    `Allowed` that the tree does not hold, so no stale entry stays;
+  - every other database, executable or archive still needs its own proposal.
+- The RFC's text is not edited (C152).
 
 ## Cost
-- The first fixture is 725 KB of databases: `core.sqlite` 229,376 bytes and `whatsapp.sqlite` 495,616 bytes. Its two
-  goldens are text.
-- At about four store-moving bumps a year, the history grows by about 3 MB a year.
-- `Allowed` gains two paths per fixture. Each is a decision taken by this proposal, not an old finding kept
+- **Size.** The first fixture is 725 KB of databases: `core.sqlite` 229,376 bytes and `whatsapp.sqlite` 495,616 bytes.
+  Its two goldens are text. At about four store-moving bumps a year, the history grows by about 3 MB a year.
+- **Allowed.** It gains two paths per fixture. Each is a decision taken by this proposal, not an old finding kept
   (proposal 0036).
+- **Golden upkeep.** Some changes make the matching lines of older goldens miss: renaming or removing a field of the
+  core's API, or an upstream rename of the Go field of a stored struct. That change edits those lines in every fixture
+  by hand, never by writing a golden again at the current pins, and the edited goldens are stamped again.
 
 ## Considered
 - **A SQL dump restored at test time.** It is diffable. But it is SQLite's text rebuilt by our code, not the bytes the
@@ -44,3 +72,5 @@ faithful input is the two SQLite files the older build wrote, `core.sqlite` and 
   upstream inside `check:test`, which is slower and breaks whenever an older commit stops building on the current
   toolchain.
 - **An ignored folder filled on demand.** Nothing reviewed would be committed, and the test could not run in `check`.
+- **Git LFS or a bucket outside the repository.** It adds a moving part, takes the files out of the reviewed tree and
+  its sweep, and stops `check` running offline.
