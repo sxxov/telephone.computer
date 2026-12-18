@@ -376,7 +376,7 @@ size:
   avatar:
     chatRow: {ios: 52, android: 56}
     list: 40
-    bar: {ios: 44, android: 32}
+    bar: {ios: 44, android: 40}
     header: 96
   # An unread count's capsule: its least height, which grows with its number's text.
   count: 20

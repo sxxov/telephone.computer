@@ -491,7 +491,7 @@ object Tokens {
         // size at every text size, as the system's do.
         val avatarChatRow = 56.dp
         val avatarList = 40.dp
-        val avatarBar = 32.dp
+        val avatarBar = 40.dp
         val avatarHeader = 96.dp
         // An unread count's capsule: its least height, which grows with its number's text.
         val count = 20.dp
