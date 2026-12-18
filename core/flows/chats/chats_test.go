@@ -32,12 +32,14 @@ import (
 // panics. A historian that keeps history holds older history only the network has: the backfill queue's fetch finds
 // that more needs a slow fetch, and one that may be slow, as a chat's own backfill makes, is a request to the network
 // that is never answered, or fails at once when the historian is offline. A historian with queueFetchBegins fails each
-// fetch the backfill queue makes of its own, as a network whose store of history cannot be read does.
+// fetch the backfill queue makes of its own, as a network whose store of history cannot be read does, once hold, if
+// set, returns.
 type historian struct {
 	bridgev2.NetworkAPI
 	keeps            bool
 	offline          bool
 	queueFetchBegins chan<- struct{}
+	hold             func(context.Context)
 	mu               sync.Mutex
 	fetches          []bool // forward or not
 	slow             int    // fetches that may ask the network
@@ -61,19 +63,16 @@ func (h *historian) GetCapabilities(context.Context, *bridgev2.Portal) *event.Ro
 	return &event.RoomFeatures{}
 }
 
-func (h *historian) FetchMessages(_ context.Context, params bridgev2.FetchMessagesParams) (
+func (h *historian) FetchMessages(ctx context.Context, params bridgev2.FetchMessagesParams) (
 	*bridgev2.FetchMessagesResponse, error,
 ) {
+	if h.queueFetchBegins != nil && !params.Forward && !params.AllowSlowFetch {
+		return nil, h.failQueueFetch(ctx)
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.fetches = append(h.fetches, params.Forward)
 	switch {
-	case h.queueFetchBegins != nil && !params.Forward && !params.AllowSlowFetch:
-		select {
-		case h.queueFetchBegins <- struct{}{}:
-		default:
-		}
-		return nil, errUnreadable
 	case params.AllowSlowFetch:
 		h.slow++
 		if h.offline {
@@ -93,6 +92,18 @@ var errOffline = errors.New("not connected")
 
 // errUnreadable is a historian's answer to the backfill queue's fetch when it has queueFetchBegins.
 var errUnreadable = errors.New("history unreadable")
+
+// failQueueFetch holds before it fails, since a request to the network fails only once its cancel has reached it.
+func (h *historian) failQueueFetch(ctx context.Context) error {
+	select {
+	case h.queueFetchBegins <- struct{}{}:
+	default:
+	}
+	if h.hold != nil {
+		h.hold(ctx)
+	}
+	return errUnreadable
+}
 
 func (h *historian) countSlowFetches() int {
 	h.mu.Lock()
@@ -305,31 +316,49 @@ func TestAFullSyncBacksOffWhileItsBackfillsFail(t *testing.T) {
 	})
 }
 
-// A core closed while the backfill queue waits out its backoff after a failed batch leaves nothing of its own running,
-// and its close does not wait out that backoff: a minute's wait on a database the core has closed would end in a read
-// of it, and in a test's bubble, whose clock stops once the test returns, in a panic.
-func TestACoreClosedWhileABackfillBatchBacksOffLeavesNothingRunning(t *testing.T) {
+// A core closed during a batch of the backfill queue leaves nothing of the queue running once Close returns, whether
+// the batch's fetch is still on its way or has failed and the queue backs off, and Close does not wait out that
+// backoff, a minute. A queue running on past Close would read a database the core has closed, and in a test's bubble,
+// whose clock stops once the test returns, it panics.
+func TestACoreClosedDuringABackfillBatchLeavesNothingRunning(t *testing.T) {
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		failed := make(chan struct{}, 1)
-		testnet := &network.Connector{ID: "testnet",
-			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &historian{queueFetchBegins: failed} }}
-		c := core.New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
-		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
-			t.Fatal(err)
-		}
-		openChat(t, testnet, "chat")
-		<-failed
-		synctest.Wait()
-		closing := time.Now()
-		if err := c.Close(); err != nil {
-			t.Error(err)
-		}
-		if took := time.Since(closing); took >= bridgev2.BackfillQueueErrorBackoff {
-			t.Errorf("the core took %s to close; want less than the backfill queue's backoff, %s", took,
-				bridgev2.BackfillQueueErrorBackoff)
-		}
-	})
+	for name, holds := range map[string]bool{
+		"while its fetch is on its way":      true,
+		"while it backs off after a failure": false,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				fetching := make(chan struct{}, 1)
+				client := &historian{queueFetchBegins: fetching}
+				if holds {
+					// A request to the network ends a moment after bridgev2 cancels it.
+					client.hold = func(ctx context.Context) {
+						<-ctx.Done()
+						time.Sleep(time.Second)
+					}
+				}
+				testnet := &network.Connector{ID: "testnet",
+					Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client }}
+				c := core.New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
+				if _, err := c.Services.Lifecycle.Start(t.Context(),
+					&corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
+					t.Fatal(err)
+				}
+				openChat(t, testnet, "chat")
+				<-fetching
+				synctest.Wait()
+				closing := time.Now()
+				if err := c.Close(); err != nil {
+					t.Error(err)
+				}
+				if took := time.Since(closing); took >= bridgev2.BackfillQueueErrorBackoff {
+					t.Errorf("the core took %s to close; want less than the backfill queue's backoff, %s", took,
+						bridgev2.BackfillQueueErrorBackoff)
+				}
+			})
+		})
+	}
 }
 
 // Under the product's config, a DM takes its person's name and follows a rename (private_chat_portal_meta): when the

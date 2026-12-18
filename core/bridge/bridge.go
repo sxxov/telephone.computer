@@ -65,8 +65,8 @@ type Connector struct {
 	history history
 	// typing is who is typing in each chat now, in memory only (typing.go).
 	typing typing
-	// started is the goroutines Open starts on the bridge that write through this side, which Stop waits for, so none
-	// writes after the bridge stops: the history workers and bridgev2's post-start pass.
+	// started is the goroutines Open starts on the bridge, which Stop waits for, so none reads or writes after the
+	// bridge stops: bridgev2's backfill queue and post-start pass, and the history workers.
 	started sync.WaitGroup
 }
 
@@ -494,9 +494,10 @@ func (c *Connector) writeOrErase(ctx context.Context, what string, fn func(*core
 const InitialBackfill = 50
 
 // Stop waits for outbox settlement and the goroutines Open started after bridgev2 cancels its background context.
-// It also ends the login state queues that bridgev2 keeps until the logins are deleted. bridgev2's backfill queue is
-// not waited for: its loop sleeps a minute after a read fails, as one does once the bridge closes its database, and
-// its writes run on a context bridgev2 cancels as the bridge begins to stop.
+// It also ends the login state queues that bridgev2 keeps until the logins are deleted. bridgev2's Stop signals its
+// backfill queue but does not wait for it; the queue's batch ends with the context bridgev2 cancels, and its backoff
+// with the stop (mautrix-go's carried patch 0007), so the wait lasts only as long as the network takes to answer a
+// cancel.
 func Stop(br *bridgev2.Bridge) {
 	br.Stop()
 	if matrix, ok := br.Matrix.(*Connector); ok {
@@ -595,7 +596,7 @@ func Open(ctx context.Context, dir string, s *store.Store, network *Network, bac
 	if background {
 		return br, matrix, db, nil
 	}
-	go br.RunBackfillQueue()
+	matrix.started.Go(br.RunBackfillQueue)
 	matrix.started.Go(func() { matrix.RunHistory(br.BackgroundCtx) })
 	matrix.started.Go(func() { br.PostStart(br.BackgroundCtx) })
 	return br, matrix, db, nil
