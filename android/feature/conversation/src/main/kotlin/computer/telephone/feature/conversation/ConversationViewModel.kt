@@ -21,6 +21,8 @@ import computer.telephone.core.client.TimelineRow
 import computer.telephone.core.client.foldRows
 import computer.telephone.design.system.Tokens
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -127,10 +129,12 @@ sealed interface Unsent {
 // owner clears it, so both of the core's subscriptions end with the stack's entry for the chat (RFC 6.3). The window
 // never moves here: it is the newest page, which a send or an arrival changes in place. It holds the composer's words
 // until a send takes them, so a refused send keeps them, as on iOS. They live in memory alone: a rotation keeps them,
-// and no saved state outside the process holds unsent words (the core owns drafts).
+// and no saved state outside the process holds unsent words (the core owns drafts). decoding is where the timeline's
+// updates are decoded; a test passes its own dispatcher, so no thread of the model's outlives the test.
 class ConversationViewModel(
     private val core: CoreAPI,
     private val chatKey: String,
+    private val decoding: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private val current = MutableStateFlow(ConversationState())
 
@@ -160,7 +164,7 @@ class ConversationViewModel(
         }
         viewModelScope.launch {
             core
-                .observeTimelineRows(ObserveTimelineRequest(chatKey, limit = Tokens.Count.timelinePage))
+                .observeTimelineRows(ObserveTimelineRequest(chatKey, limit = Tokens.Count.timelinePage), decoding)
                 .catch { current.update { it.copy(failed = true) } }
                 .collect { rows -> takeRows(rows) }
         }

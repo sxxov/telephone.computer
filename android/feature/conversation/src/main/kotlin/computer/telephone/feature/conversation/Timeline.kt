@@ -28,6 +28,7 @@ import computer.telephone.design.system.Tokens
 import computer.telephone.design.system.formatDay
 import computer.telephone.design.system.glideToStart
 import computer.telephone.design.system.rememberTimeFormat
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChangedBy
@@ -38,11 +39,14 @@ import java.time.Instant
 import java.time.ZoneId
 
 // Nothing is emitted before the core's first snapshot, so the first frame is complete (RFC 6.4). Decoding and applying
-// run off the main thread, so a snapshot of thousands of rows costs no frame.
-fun CoreAPI.observeTimelineRows(request: ObserveTimelineRequest): Flow<List<TimelineRow>> =
+// run off the main thread, on decoding, so a snapshot of thousands of rows costs no frame.
+fun CoreAPI.observeTimelineRows(
+    request: ObserveTimelineRequest,
+    decoding: CoroutineDispatcher = Dispatchers.Default,
+): Flow<List<TimelineRow>> =
     observeTimeline(request)
         .foldRows()
-        .flowOn(Dispatchers.Default)
+        .flowOn(decoding)
 
 // Timeline draws a chat's rows, newest at the bottom (RFC 6.4), each as designsystem's TimelineCell: its Bubble in the
 // place in its sender's run that the core gives it, under its day's chip where the core says the row opens a day, the

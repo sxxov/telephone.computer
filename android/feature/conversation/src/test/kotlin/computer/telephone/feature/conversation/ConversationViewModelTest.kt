@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -76,8 +77,14 @@ class ConversationViewModelTest {
             onObserveTimeline = { flowOf(Observed.Snapshot(rows)) }
         }
 
+    // Main, and where the model decodes the timeline, both on the test's scheduler: with no thread of the model's own,
+    // nothing a test starts runs on into the next one, after Main is reset. Decoding is queued, as Default's is, so
+    // the model waits for the timeline's first update before the stream gives it.
+    private val main = UnconfinedTestDispatcher()
+    private val decoding = StandardTestDispatcher(main.scheduler)
+
     @Before
-    fun runOnTheTestDispatcher() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    fun runOnTheTestDispatcher() = Dispatchers.setMain(main)
 
     @After
     fun restoreMain() = Dispatchers.resetMain()
@@ -90,7 +97,8 @@ class ConversationViewModelTest {
             core.onObserveChat = { request -> flowOf(Observed.Snapshot(listOf(chat))).also { askedChat = request } }
             core.onObserveTimeline = { request -> flowOf(Observed.Snapshot(rows)).also { askedTimeline = request } }
 
-            val state = ConversationViewModel(core, "family").state.first { it.chat != null && it.rows != null }
+            val model = ConversationViewModel(core, "family", decoding)
+            val state = model.state.first { it.chat != null && it.rows != null }
 
             assertEquals(chat, state.chat)
             assertEquals(rows, state.rows)
@@ -103,7 +111,7 @@ class ConversationViewModelTest {
         runTest {
             core.onObserveChat = { flowOf(Observed.Snapshot(emptyList())) }
 
-            val state = ConversationViewModel(core, "family").state.value
+            val state = ConversationViewModel(core, "family", decoding).state.value
 
             assertEquals(Foot.Waiting, state.foot)
         }
@@ -114,7 +122,7 @@ class ConversationViewModelTest {
             val readOnly = chat.copy(capabilities = ChatCapabilities(attach = true))
             core.onObserveChat = { flowOf(Observed.Snapshot(listOf(readOnly))) }
 
-            val state = ConversationViewModel(core, "family").state.first { it.chat != null }
+            val state = ConversationViewModel(core, "family", decoding).state.first { it.chat != null }
 
             assertEquals(Foot.ReadOnly, state.foot)
         }
@@ -125,7 +133,7 @@ class ConversationViewModelTest {
             val feet =
                 listOf(ChatCapabilities(send = true, attach = true), ChatCapabilities(send = true)).map { allowed ->
                     core.onObserveChat = { flowOf(Observed.Snapshot(listOf(chat.copy(capabilities = allowed)))) }
-                    ConversationViewModel(core, "family").state.first { it.chat != null }.foot
+                    ConversationViewModel(core, "family", decoding).state.first { it.chat != null }.foot
                 }
 
             assertEquals(listOf(Foot.Composer(attach = true), Foot.Composer(attach = false)), feet)
@@ -141,7 +149,7 @@ class ConversationViewModelTest {
                 }
             }
 
-            val state = ConversationViewModel(core, "family").state.first { it.failed }
+            val state = ConversationViewModel(core, "family", decoding).state.first { it.failed }
 
             assertEquals(rows, state.rows)
         }
@@ -151,7 +159,7 @@ class ConversationViewModelTest {
         runTest {
             var sent: SendRequest? = null
             core.onSend = { request -> SendResponse.Queued("new").also { sent = request } }
-            val model = ConversationViewModel(core, "family")
+            val model = ConversationViewModel(core, "family", decoding)
             model.composer.setTextAndPlaceCursorAtEnd("Count me in")
 
             model.send()
@@ -164,7 +172,7 @@ class ConversationViewModelTest {
     @Test
     fun wordsTypedWhileTheCoreAnswersStayInTheComposer() =
         runTest {
-            val model = ConversationViewModel(core, "family")
+            val model = ConversationViewModel(core, "family", decoding)
             core.onSend = {
                 model.composer.edit { append(" and Ben") }
                 SendResponse.Queued("new")
@@ -180,7 +188,7 @@ class ConversationViewModelTest {
     fun aRefusedSendKeepsItsWordsAndSaysWhy() =
         runTest {
             core.onSend = { SendResponse.Refused(SendRefusal.CHAT_READ_ONLY) }
-            val model = ConversationViewModel(core, "family")
+            val model = ConversationViewModel(core, "family", decoding)
             model.composer.setTextAndPlaceCursorAtEnd("Count me in")
 
             model.send()
@@ -193,7 +201,7 @@ class ConversationViewModelTest {
     fun aSendTheCoreDoesNotAnswerKeepsItsWordsAndSaysSo() =
         runTest {
             core.onSend = { error("the core stopped") }
-            val model = ConversationViewModel(core, "family")
+            val model = ConversationViewModel(core, "family", decoding)
             model.composer.setTextAndPlaceCursorAtEnd("Count me in")
 
             model.send()
@@ -211,7 +219,7 @@ class ConversationViewModelTest {
                 sends++
                 answer.await()
             }
-            val model = ConversationViewModel(core, "family")
+            val model = ConversationViewModel(core, "family", decoding)
             model.composer.setTextAndPlaceCursorAtEnd("Count me in")
 
             model.send()
@@ -225,7 +233,7 @@ class ConversationViewModelTest {
     fun aTapFillsAnEmptyComposerAndSendsNothing() =
         runTest {
             core.onSend = { error("a tap sent") }
-            val model = ConversationViewModel(core, "family")
+            val model = ConversationViewModel(core, "family", decoding)
 
             model.insert("Yes! 12:15?")
 
@@ -236,7 +244,7 @@ class ConversationViewModelTest {
     @Test
     fun aTapLeavesWordsThePersonTypedWhereTheyAre() =
         runTest {
-            val model = ConversationViewModel(core, "family")
+            val model = ConversationViewModel(core, "family", decoding)
             model.composer.setTextAndPlaceCursorAtEnd("Maybe")
 
             model.insert("Yes! 12:15?")
@@ -247,7 +255,7 @@ class ConversationViewModelTest {
     @Test
     fun aTapReplacesAnEarlierTapsWordsButNotTheirEdit() =
         runTest {
-            val model = ConversationViewModel(core, "family")
+            val model = ConversationViewModel(core, "family", decoding)
 
             model.insert("Yes! 12:15?")
             model.insert("Can we do Friday?")
@@ -263,7 +271,7 @@ class ConversationViewModelTest {
         runTest {
             var sent: SendRequest? = null
             core.onSend = { request -> SendResponse.Queued("new").also { sent = request } }
-            val model = ConversationViewModel(core, "family")
+            val model = ConversationViewModel(core, "family", decoding)
             model.composer.setTextAndPlaceCursorAtEnd("Maybe")
 
             model.sendOption("Yes! 12:15?", question.key)
@@ -441,7 +449,7 @@ class ConversationViewModelTest {
     // A model whose timeline holds the question, with the reply sheet open on it.
     private suspend fun openReplyOnTheQuestion(): ConversationViewModel {
         core.onObserveTimeline = { flowOf(Observed.Snapshot(listOf(question))) }
-        val model = ConversationViewModel(core, "family")
+        val model = ConversationViewModel(core, "family", decoding)
         model.state.first { it.rows != null }
         model.openReply(question.key)
         return model
@@ -451,7 +459,7 @@ class ConversationViewModelTest {
     private suspend fun makeReplyAfterUpdate(rows: List<TimelineRow>): Reply? {
         val timeline = Channel<Observed<TimelineRow>>(Channel.UNLIMITED)
         core.onObserveTimeline = { timeline.receiveAsFlow() }
-        val model = ConversationViewModel(core, "family")
+        val model = ConversationViewModel(core, "family", decoding)
         timeline.send(Observed.Snapshot(listOf(question)))
         model.state.first { it.rows == listOf(question) }
         model.openReply(question.key)
@@ -474,7 +482,7 @@ class ConversationViewModelTest {
     fun clearingWhyASendFailedLeavesNothingUnsent() =
         runTest {
             core.onSend = { SendResponse.Refused(SendRefusal.TOO_LONG) }
-            val model = ConversationViewModel(core, "family")
+            val model = ConversationViewModel(core, "family", decoding)
             model.composer.setTextAndPlaceCursorAtEnd("Count me in")
             model.send()
 
