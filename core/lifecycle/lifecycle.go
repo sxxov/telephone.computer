@@ -42,6 +42,9 @@ const (
 	// stopBound stands for the deadline an OS that states none would give Background: Android's ON_STOP (RFC 5.6).
 	// The emulator's shortest freeze was 10 s after the app turned cached (leaving with HOME took over a minute).
 	// Counting from receipt leaves time to disconnect before the freeze even when Foreground's probes hold the turn.
+	// Its grace asks the host for a deadline the OS states at stopBound less twice deadlineMargin, a moment that must
+	// stay after iOS states its time, which it does only after the move, so a change to either constant is measured
+	// again on an iPhone.
 	stopBound = 7 * time.Second
 	// refreshFor is how long a refresh, a Wake with no doorbell, keeps every account connected (RFC 5.6), as bridgev2's
 	// RunOnce does without an account, and how long a doorbell keeps its account connected when the account's connector
@@ -66,7 +69,8 @@ type Service struct {
 	// UnimplementedLifecycleService fails each method Service does not define with errors.ErrUnsupported, so an app sees
 	// the gap at once.
 	corev1.UnimplementedLifecycleService
-	// host is the app, which answers what only it can do: its keychain and its time zone.
+	// host is the app, which answers what only it can do: its keychain, its time zone and the background deadline its
+	// OS states.
 	host    corev1.PlatformHostService
 	log     *slog.Logger
 	network *bridge.Network
@@ -538,18 +542,23 @@ func (l *Service) probeAccounts(ctx context.Context, deadline time.Time) bool {
 // Background cancels the search rebuild and memory uploads, waiting until deadlineMargin before the request's
 // deadline. Away from the foreground a suspended app plans nothing, and a Wake uploads instead. Then it keeps the
 // connections for its grace, backgroundGrace, ending by then too, so a quick return to the app keeps them; then it
-// disconnects every account and returns. A Background without a deadline, which an OS that states none sends, ends by
-// stopBound instead. Foreground ends the grace early, and the connections stay; a Background sent before the latest
-// Foreground does nothing, as does one whose deadline passes while it waits for its turn.
+// disconnects every account and returns. A Background without a deadline, which an OS that states none as the app
+// leaves sends, ends by stopBound instead, unless the host states a deadline when its grace asks
+// (readStatedDeadline): iOS states its time only after the move. Foreground ends the grace early, and the
+// connections stay; a Background sent before the latest Foreground does nothing, as does one whose deadline passes
+// while it waits for its turn.
 func (l *Service) Background(ctx context.Context, req *corev1.BackgroundRequest) (*corev1.BackgroundResponse, error) {
 	sent := l.countSentUnlessTracked(ctx, false)
 	deadline := time.Now().Add(stopBound)
-	if stated := req.GetDeadline(); stated != nil {
-		deadline = stated.AsTime()
+	stated := req.GetDeadline() != nil
+	if stated {
+		deadline = req.GetDeadline().AsTime()
 	}
-	ctx, end := l.makePreemptible(ctx, sent, deadline.Add(-deadlineMargin))
+	ctx, end := l.makePreemptible(ctx, sent)
 	defer end()
-	if !l.takeTurn(ctx) {
+	bounded, cancel := context.WithDeadline(ctx, deadline.Add(-deadlineMargin))
+	defer cancel()
+	if !l.takeTurn(bounded) {
 		return &corev1.BackgroundResponse{}, nil
 	}
 	defer l.returnTurn()
@@ -557,12 +566,36 @@ func (l *Service) Background(ctx context.Context, req *corev1.BackgroundRequest)
 		return &corev1.BackgroundResponse{}, nil
 	}
 	l.foreground = false
-	l.searchRebuild.stop(ctx)
-	l.uploads.stop(ctx)
-	if l.connected {
-		l.holdConnections(ctx, backgroundGrace)
+	l.searchRebuild.stop(bounded)
+	l.uploads.stop(bounded)
+	if !l.connected {
+		return &corev1.BackgroundResponse{}, nil
 	}
+	graceEnds := time.Now().Add(backgroundGrace)
+	if !stated {
+		deadline = l.readStatedDeadline(bounded, deadline)
+	}
+	// What follows the read runs under the deadline in force after it, never under bounded, which may have ended.
+	held, cancelHeld := context.WithDeadline(ctx, deadline.Add(-deadlineMargin))
+	defer cancelHeld()
+	l.holdConnections(held, time.Until(graceEnds))
 	return &corev1.BackgroundResponse{}, nil
+}
+
+// readStatedDeadline waits until twice deadlineMargin before bound, keeping the connections, then asks the host for the
+// deadline the OS states by then, and returns it, or bound when the OS states none, the read fails, or ctx ends first.
+// ctx ends deadlineMargin before bound, so the read never delays the disconnect bound calls for, and a Foreground ends
+// ctx, and with it the read, at once (hostCall abandons it). The caller holds the turn, but no lock Call takes: iOS
+// answers on its main thread, which hands a Foreground over through l.sent's lock.
+func (l *Service) readStatedDeadline(ctx context.Context, bound time.Time) time.Time {
+	asked, cancel := context.WithDeadline(ctx, bound.Add(-2*deadlineMargin))
+	<-asked.Done()
+	cancel()
+	res, err := l.host.ReadBackgroundDeadline(ctx, &corev1.ReadBackgroundDeadlineRequest{})
+	if err != nil || res.GetDeadline() == nil {
+		return bound
+	}
+	return res.GetDeadline().AsTime()
 }
 
 // Wake runs one bounded pass while the app is away, and returns deadlineMargin before the request's deadline at the
@@ -597,8 +630,10 @@ func (l *Service) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.Wa
 		return &corev1.WakeResponse{}, nil
 	}
 	sent := l.countSentUnlessTracked(ctx, false)
-	ctx, end := l.makePreemptible(ctx, sent, deadline.AsTime().Add(-deadlineMargin))
+	ctx, end := l.makePreemptible(ctx, sent)
 	defer end()
+	ctx, cancel := context.WithDeadline(ctx, deadline.AsTime().Add(-deadlineMargin))
+	defer cancel()
 	serverDoorbell := refused == nil && params != nil && account == ""
 	synced, woke := l.runWakeTurn(ctx, account, params, refused, serverDoorbell)
 	if !woke {
@@ -710,11 +745,11 @@ func (l *Service) isForegrounded(ctx context.Context) bool {
 	return errors.Is(l.checkEnded(ctx), errForeground)
 }
 
-// makePreemptible bounds ctx by until, and lets a Foreground end it with errForeground, while the call waits for its
-// turn or runs: at once when the app sent a Foreground after it sent this call, of which sent is the count
-// (countSentUnlessTracked). The caller calls end once its run is over.
-func (l *Service) makePreemptible(ctx context.Context, sent uint64, until time.Time) (_ context.Context, end func()) {
-	ctx, cancel := context.WithDeadline(ctx, until)
+// makePreemptible lets a Foreground end ctx with errForeground, while the call waits for its turn or runs: at once when
+// the app sent a Foreground after it sent this call, of which sent is the count (countSentUnlessTracked). It sets no
+// deadline: the caller bounds what it runs under a child, which the Foreground ends too, since a Background's bound can
+// move once it has begun. The caller calls end once its run is over.
+func (l *Service) makePreemptible(ctx context.Context, sent uint64) (_ context.Context, end func()) {
 	ctx, stop := context.WithCancelCause(ctx)
 	l.sent.Lock()
 	defer l.sent.Unlock()
@@ -728,7 +763,6 @@ func (l *Service) makePreemptible(ctx context.Context, sent uint64, until time.T
 		delete(l.sent.stops, ctx)
 		l.sent.Unlock()
 		stop(nil)
-		cancel()
 	}
 }
 

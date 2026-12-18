@@ -538,7 +538,7 @@ handle`, and a `PlatformHost` callback interface.
 | Session (4) | `ObserveSession()`, `BeginSignIn(provider, via, purpose)`, `FinishSignIn(result)`, `SignOut()` |
 | Observed queries (~15) | `ObserveInbox(filter, limit, space_key)` (all networks merged in the core; an empty `space_key` is every chat, else one Space's; `limit` is how many chats the list holds, first in its order, grown a page at a time), `ObserveTimeline(chat, anchor, window, space)`, `ObserveChat`, `ObserveChatInfo`, `ObserveSetup`, `ObserveSyncStatus`, `ObserveAccount`, `ObserveSpaces`, `ObserveSpace`, `ObserveMemories`, `ObserveSearch(query, scope)`, `ObserveDraft`, `ObserveGallery`, `ObserveLink(flow)`, `ObserveContacts(account, query)` |
 | Commands (~35) | send, send attachment, retry, react, mark read, forward (one chat), `StartChat(account, contact)`, edit, delete, pin/archive/mute, the chat actions its connector handles, link/unlink, `SubmitLinkStep` (any network), Remember this, Ask, memory import pause/resume/cancel/continue, create Space, assign chats, Select All, make or revoke the Space's link, ask to join, accept or decline a join request, role changes, plan actions, settings, erase |
-| Platform host (~11, answered by Swift/Kotlin) | keychain, push token, notification post, background scheduling, open file, device security, time zone, store purchase hand-off |
+| Platform host (~12, answered by Swift/Kotlin) | keychain, push token, notification post, background scheduling, the background time the OS states, open file, device security, time zone, store purchase hand-off |
 
 - **Observed queries** return a complete first snapshot (a page read from WAL readers in milliseconds), then keyed
   diffs: insert, update, remove, move. This is the model Element X uses over matrix-rust-sdk's timeline.
@@ -561,7 +561,7 @@ handle`, and a `PlatformHost` callback interface.
 | --- | --- | --- | --- |
 | Process start | `Start(process)`: the app's settles interrupted sends and runs the loops below; the extension's runs neither | `App.init`; the extension's own core in the Notification Service Extension | `Application.onCreate` |
 | Foreground | `Foreground`: probe each account (the network package's liveness probe, for WhatsApp a keepalive IQ, with a 3 s deadline; reconnect at once on failure), then wake the outbox and sync | `scenePhase == .active` | `ProcessLifecycleOwner` ON_START |
-| Background | `Background(deadline)`: flush the outbox; keep the connections for a grace of at most 30 s, ending before the deadline; then disconnect, let open transactions finish, hold new ones, and answer | inside `beginBackgroundTask`, ended after the answer | ON_STOP |
+| Background | `Background(deadline)`: flush the outbox; keep the connections for a grace of at most 30 s, ending before the deadline the OS states, with the call or later (below); then disconnect, let open transactions finish, hold new ones, and answer | inside `beginBackgroundTask`, ended after the answer | ON_STOP |
 | Push doorbell | `Wake(deadline, doorbell)`: connect the one account the doorbell names, wait for its offline sync, run `notify`, stop; in the app's process, plan and queue windows too | Notification Service Extension (§5.8) | FCM data message → short foreground service or expedited WorkManager |
 | Catch-up | `Wake(deadline)`: connect every account for at most 20 s, ending before the deadline | `BGAppRefreshTask` | WorkManager |
 | Long run | `Wake(LONG)`: connect every account and run the imports and the memory windows until nothing is left or `Background` ends it | `BGProcessingTask`, needing network and power | one-time WorkManager work, needing network and charging |
@@ -569,8 +569,12 @@ handle`, and a `PlatformHost` callback interface.
 
 - **One platform adapter** maps OS events to these calls, in order: it awaits each call's answer before it makes the
   next, except `Foreground`, which it sends at once and which ends a running `Background` or `Wake`. It passes on the
-  deadline the OS states and never picks one: where the OS states none, as Android's ON_STOP does, it sends none, and
-  the core bounds the call by a constant of its own (§8.4). Screens never start or stop machinery.
+  deadline the OS states as it hands the call over, and never picks one. Where the OS states none, as Android's ON_STOP
+  and iOS's move to the background do, it sends none, and the core bounds the call by a constant of its own (§8.4).
+  For a `Background` sent without a deadline that holds the connections, the core asks the platform host once, a
+  margin before that bound ends, for the deadline the OS states by then. A stated deadline replaces the bound, as on
+  iOS, which states its time only after the move. Without one, the bound stands, as on Android. The host passes on
+  what the OS states, as the adapter does. Screens never start or stop machinery.
 - **The lifecycle drives bridgev2's own calls.** Each account's client connects and disconnects. `Wake` with a doorbell
   runs `ConnectBackground` for the one account the doorbell names, with the `RawData` that account's network package
   makes from the doorbell's push (`{}` when it carries none, §5.8), or connects that account

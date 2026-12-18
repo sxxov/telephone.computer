@@ -45,11 +45,13 @@ As built today, by layer, then what this file commits to.
   once, recovery puts an interrupted send back to waiting and `sending`'s wake re-sends it under its id, once per send.
 - `Foreground` connects every account, or, if they are still connected, probes each within `probeDeadline` (3 s) and
   resets every connection if one fails.
-- `Background` stops the foreground loops, keeps the connections for `backgroundGrace` (30 s) ending
-  `deadlineMargin` (1 s) before the request's deadline, then disconnects. A missing deadline reads as `stopBound`
-  (7 s, V2-207) after the call is received, so a grace with no deadline is 6 s: always on Android, and on iOS
-  for a `Background` handed over as the app leaves (slice 3's ruling) and the connections close before the
-  freezer's 10 s whenever the `Background` gets the turn in time (What is wrong, ruled).
+- `Background` stops the foreground loops, keeps the connections for `backgroundGrace` (30 s) ending `deadlineMargin`
+  (1 s) before the request's deadline, then disconnects. A missing deadline reads as `stopBound` (7 s, V2-207) after
+  the call is received. For one that holds the connections, the core asks the host's `ReadBackgroundDeadline` once,
+  `deadlineMargin` before that grace would end, and a deadline the host states replaces it (proposal 0058). iOS
+  states its time only after the move, so the iPhone keeps the connections for the time iOS grants, capped at 30 s.
+  Android states none, so its grace is 6 s, and the connections close before the freezer's 10 s whenever the
+  `Background` gets the turn in time (What is wrong, ruled).
 - Which accounts are connected is one bool today, `connected`, that only `Foreground` and a refresh set, so an
   account a link connected while it was false is missed: `Background` leaves it connected and the next `Foreground`
   connects a connected client. A pairing code is typed in WhatsApp, so a person's link can complete after the

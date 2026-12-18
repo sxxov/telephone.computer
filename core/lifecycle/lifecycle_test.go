@@ -366,7 +366,7 @@ func TestEachLifecycleCallDrivesTheAccounts(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				a, b := newClient(closed), newClient(closed)
-				c, br, err := startLifecycle(network.Database.Open(t), nil, nil, a, b)
+				c, br, err := startLifecycle(network.Database.Open(t), app.Host{}.Serve(), nil, a, b)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -718,6 +718,156 @@ var scenarios = map[string]scenario{
 		steps: []step{reportConnectivity(false), sendForeground, sendForeground},
 		a:     []string{"connect@0s"}, b: []string{"connect@0s"},
 	},
+}
+
+// A Background without a deadline that holds the connections asks the host once, twice deadlineMargin before its
+// stopBound ends, for the deadline the OS states, and a stated one replaces the bound; any other Background asks
+// nothing. Each case's clients start disconnected, and both take the same calls.
+func TestABackgroundWithoutADeadlineAsksTheHostForTheDeadlineTheOSStates(t *testing.T) {
+	t.Parallel()
+	const midRead = stopBound - 2*deadlineMargin + deadlineMargin/2
+	for name, tc := range map[string]struct {
+		stated        time.Duration // the host states the case's start plus this; 0 states none
+		fails, stalls bool
+		away          bool          // no Foreground first, so nothing is connected
+		deadline      time.Duration // the Background's own, from the start; 0 for none
+		turnHeld      time.Duration // how long another call holds the turn as the Background is sent
+		foregroundAt  time.Duration // 0 for none
+		answered      time.Duration
+		reads, calls  []string
+	}{
+		"a stated deadline keeps the connections until deadlineMargin before it": {
+			stated: 29 * time.Second, answered: 28 * time.Second,
+			reads: []string{stampCall("read", stopBound-2*deadlineMargin)},
+			calls: []string{"connect@0s", stampCall("disconnect", 28*time.Second)},
+		},
+		"backgroundGrace caps a stated deadline beyond it": {
+			stated: backgroundGrace + 10*time.Second, answered: backgroundGrace,
+			reads: []string{stampCall("read", stopBound-2*deadlineMargin)},
+			calls: []string{"connect@0s", stampCall("disconnect", backgroundGrace)},
+		},
+		"a host that states none leaves the grace stopBound gives": {
+			answered: stopBound - deadlineMargin,
+			reads:    []string{stampCall("read", stopBound-2*deadlineMargin)},
+			calls:    []string{"connect@0s", stampCall("disconnect", stopBound-deadlineMargin)},
+		},
+		"a read that fails leaves the grace stopBound gives": {
+			fails: true, answered: stopBound - deadlineMargin,
+			reads: []string{stampCall("read", stopBound-2*deadlineMargin)},
+			calls: []string{"connect@0s", stampCall("disconnect", stopBound-deadlineMargin)},
+		},
+		"a read that stalls runs out by stopBound's grace": {
+			stalls: true, answered: stopBound - deadlineMargin,
+			reads: []string{stampCall("read", stopBound-2*deadlineMargin)},
+			calls: []string{"connect@0s", stampCall("disconnect", stopBound-deadlineMargin)},
+		},
+		"a stated deadline already past ends the grace at once": {
+			stated: 3 * time.Second, answered: stopBound - 2*deadlineMargin,
+			reads: []string{stampCall("read", stopBound-2*deadlineMargin)},
+			calls: []string{"connect@0s", stampCall("disconnect", stopBound-2*deadlineMargin)},
+		},
+		"a Foreground during the read ends it at once, and the connections stay": {
+			stalls: true, foregroundAt: midRead, answered: midRead,
+			reads: []string{stampCall("read", stopBound-2*deadlineMargin)},
+			calls: []string{"connect@0s", stampCall("probe", midRead)},
+		},
+		"a Foreground before the read's moment ends the grace, asking nothing, and the connections stay": {
+			stated: 29 * time.Second, foregroundAt: 2 * time.Second, answered: 2 * time.Second,
+			calls: []string{"connect@0s", stampCall("probe", 2*time.Second)},
+		},
+		"a Background that carries a deadline asks nothing": {
+			stated: 29 * time.Second, deadline: near, answered: deriveLatestAnswer(near),
+			calls: []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near))},
+		},
+		"a Background that holds no grace asks nothing": {
+			stated: 29 * time.Second, away: true,
+		},
+		"a Background that takes the turn after the read's moment reads at once": {
+			stated: 29 * time.Second, turnHeld: midRead, answered: 28 * time.Second,
+			reads: []string{stampCall("read", midRead)},
+			calls: []string{"connect@0s", stampCall("disconnect", 28*time.Second)},
+		},
+		"a Background that takes the turn late gives its read only what is left of its bound": {
+			stalls: true, turnHeld: midRead, answered: stopBound - deadlineMargin,
+			reads: []string{stampCall("read", midRead)},
+			calls: []string{"connect@0s", stampCall("disconnect", stopBound-deadlineMargin)},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				a, b := newClient(closed), newClient(closed)
+				host := app.Host{NoDeadline: tc.fails}
+				if tc.stated != 0 {
+					host.Deadline = a.start.Add(tc.stated)
+				}
+				if tc.stalls {
+					host.Stall = make(chan struct{})
+				}
+				var mu sync.Mutex
+				var reads []string
+				c, br, err := startLifecycle(network.Database.Open(t),
+					corev1.NewPlatformHostServiceClient(func(procedure string, req []byte) ([]byte, error) {
+						if procedure == corev1.PlatformHostServiceReadBackgroundDeadlineProcedure {
+							mu.Lock()
+							reads = append(reads, stampCall("read", time.Since(a.start)))
+							mu.Unlock()
+						}
+						return host.Call(procedure, req)
+					}), nil, a, b)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var errs []error
+				if !tc.away {
+					errs = append(errs, sendForeground(c, a, b))
+				}
+				if tc.turnHeld != 0 {
+					c.takeTurn(context.Background())
+					go func() {
+						time.Sleep(tc.turnHeld)
+						c.returnTurn()
+					}()
+				}
+				var req corev1.BackgroundRequest
+				if tc.deadline != 0 {
+					req.Deadline = timestamppb.New(a.start.Add(tc.deadline))
+				}
+				answered := make(chan error, 1)
+				go func() {
+					_, err := c.Background(context.Background(), &req)
+					if took := time.Since(a.start); took != tc.answered {
+						err = errors.Join(err, fmt.Errorf("Background answered after %s; want %s", took, tc.answered))
+					}
+					answered <- err
+				}()
+				synctest.Wait()
+				if tc.foregroundAt != 0 {
+					time.Sleep(tc.foregroundAt)
+					errs = append(errs, sendForeground(c, a, b))
+				}
+				errs = append(errs, <-answered)
+				if host.Stall != nil {
+					close(host.Stall)
+				}
+				mu.Lock()
+				if !slices.Equal(reads, tc.reads) {
+					errs = append(errs, fmt.Errorf("the host was read %q; want %q", reads, tc.reads))
+				}
+				mu.Unlock()
+				for _, cl := range []*client{a, b} {
+					if got := cl.listCalls(); !slices.Equal(got, tc.calls) {
+						errs = append(errs, fmt.Errorf("a client's calls %q; want %q", got, tc.calls))
+					}
+				}
+				errs = append(errs, c.Close(func() {}))
+				br.Stop()
+				if err := errors.Join(errs...); err != nil {
+					t.Error(err)
+				}
+			})
+		})
+	}
 }
 
 // Each network the core runs is named as its connector names itself (bridgev2's BridgeName), and none is named while
