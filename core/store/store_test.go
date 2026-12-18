@@ -20,6 +20,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/canon"
+	"telephone.computer/shared/database"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/templates"
 )
@@ -843,7 +844,7 @@ func TestReusingTheWALDropsDeletedText(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	db, err := templates.OpenMattn(ctx, formatSQLiteURI(path, "mode=rw"))
+	db, err := templates.OpenMattn(ctx, database.FormatSQLiteURI(path, "mode=rw"))
 	if err != nil {
 		t.Fatal(err)
 	}

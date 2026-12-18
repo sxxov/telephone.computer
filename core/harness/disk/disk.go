@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/url"
 	"path/filepath"
 	"testing"
 
@@ -14,6 +13,7 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 	"google.golang.org/protobuf/proto"
 
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
@@ -59,7 +59,7 @@ func ReadReplies(t testing.TB, dir string) (flags []string, options []HeldOption
 func openReadOnly(t testing.TB, dir string) *sql.DB {
 	t.Helper()
 	path := filepath.Join(dir, "core.sqlite")
-	db, err := sql.Open("sqlite3", (&url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro"}).String())
+	db, err := sql.Open("sqlite3", database.FormatSQLiteURI(path, "mode=ro"))
 	if err != nil {
 		t.Fatal(err)
 	}

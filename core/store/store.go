@@ -11,9 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/url"
 	"os"
-	"path/filepath"
 	"slices"
 	"time"
 
@@ -54,20 +52,14 @@ func registerSearchText(conn *sqlite3.SQLiteConn) error {
 }
 
 func makeConnector(sqlite *sqlite3.SQLiteDriver, path, query string) database.Connector {
-	return database.Connector{DSN: formatSQLiteURI(path, query), SQLite: sqlite}
-}
-
-// formatSQLiteURI names the file at path as a SQLite URI. A relative path omits the authority, so its first folder is
-// read as a folder of the working directory, not as a host SQLite refuses.
-func formatSQLiteURI(path, query string) string {
-	return (&url.URL{Scheme: "file", Path: path, RawQuery: query, OmitHost: !filepath.IsAbs(path)}).String()
+	return database.Connector{DSN: database.FormatSQLiteURI(path, query), SQLite: sqlite}
 }
 
 // OpenNetwork opens a network's own SQLite file, whose connector tables may hold raw message bodies (a history sync's
 // data), so secure_delete=on zeroes deleted rows as core.sqlite's writer does. The bridge owns its schema and closes it
 // when it stops.
 func OpenNetwork(path string) (*sql.DB, error) {
-	return sql.Open("sqlite3", formatSQLiteURI(path, fmt.Sprintf("_journal_mode=WAL&_foreign_keys=on&_secure_delete=on"+
+	return sql.Open("sqlite3", database.FormatSQLiteURI(path, fmt.Sprintf("_journal_mode=WAL&_foreign_keys=on&_secure_delete=on"+
 		"&_txlock=immediate&_busy_timeout=%d", busyTimeout)))
 }
 
