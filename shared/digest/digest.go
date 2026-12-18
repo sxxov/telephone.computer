@@ -23,6 +23,12 @@ func Sum(domain Domain, value any) string {
 	return hex.EncodeToString(hash.Sum(nil))
 }
 
+// SumBytes is the digest of b's exact bytes under domain: Sum of their lowercase hex. A string's invalid UTF-8 reads as
+// U+FFFD in Sum, so bytes that need not be UTF-8 (an encoded message, a file) are summed here, where every byte counts.
+func SumBytes(domain Domain, b []byte) string {
+	return Sum(domain, hex.EncodeToString(b))
+}
+
 // appendCanonical writes value as canonical JSON: no white space, object keys sorted by their bytes (code point
 // order), integers in decimal, and strings escaped as described at appendString.
 func appendCanonical(out []byte, value any) []byte {

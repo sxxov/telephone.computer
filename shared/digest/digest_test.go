@@ -90,6 +90,20 @@ func TestCanonicalJSONEdgeRules(t *testing.T) {
 	}
 }
 
+// SumBytes reads every byte, where Sum of the same bytes as a string reads each invalid one as U+FFFD, and keeps the
+// form the digests of bytes always had, the Sum of their lowercase hex, so no ETag or stamp changes.
+func TestSumBytesCountsEveryByte(t *testing.T) {
+	if Sum("a.v1", string([]byte{0xfe})) != Sum("a.v1", string([]byte{0xff})) {
+		t.Fatal("Sum no longer reads invalid UTF-8 alike; this test shows nothing")
+	}
+	if SumBytes("a.v1", []byte{0xfe}) == SumBytes("a.v1", []byte{0xff}) {
+		t.Error("two different bytes share a digest")
+	}
+	if SumBytes("a.v1", []byte{0xab, 0x01}) != Sum("a.v1", "ab01") {
+		t.Error("the digest of bytes is not the Sum of their lowercase hex")
+	}
+}
+
 func TestSumSeparatesDomains(t *testing.T) {
 	if Sum("a.v1", "x") == Sum("b.v1", "x") {
 		t.Error("two domains share a digest")

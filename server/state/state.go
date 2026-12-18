@@ -10,7 +10,6 @@ package state
 import (
 	"context"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"net/http"
 	"strconv"
@@ -91,7 +90,7 @@ func DeriveETag(answer *apiv1.GetStateResponse) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return strconv.Quote(digest.Sum(digest.StateAnswer, hex.EncodeToString(encoded))), nil
+	return strconv.Quote(digest.SumBytes(digest.StateAnswer, encoded)), nil
 }
 
 // formatCacheControl keeps an answer out of every shared cache, and has a device hold it for MaxAge, or until until,
