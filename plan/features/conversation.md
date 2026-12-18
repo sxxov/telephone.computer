@@ -104,6 +104,25 @@ systems), from `sent_at` and now in the device's zone, and a bubble's time from 
 - A chip on screen keeps the label it was drawn with until its cell draws again, so a chat left open past midnight
   says "Today" for yesterday's first row until that row is drawn again (carded with the floating day chip).
 
+**The foot and the failed state** (V2-569). Once either stream fails, what they gave stays, and the failure never
+shares pixels with a row. This follows the Chats list's rule (V3-04), with the conversation's own line:
+- **Decided (V2-569):** with rows, the failure is a warning `Callout` on the canvas (R-10), the screen's list margins
+  wide, in the foot above the composer or the read-only line. It sits in `ConversationColumn`'s composer slot, so the
+  timeline keeps its rows clear of it as it does the composer, and the newest row ends right above it. The foot is
+  where the person looks, while the list's head is off the screen in a long chat. The composer stays: a send does not
+  go through the streams that failed. With no row, the centred form stands alone (iOS's `ContentUnavailableView` over
+  the column, Android's `EmptyState` in the timeline's room). Dropping the rows was the other option. It was turned
+  down, since the person would lose what the phone already showed, and the Chats list keeps its rows.
+- The read-only line is the design systems' `FootLine`, at least as tall as the composer with its bottom inset
+  (`size.hit` plus `Composer.bottomInset`, `composerBottomInset` on Android). So the timeline's bottom edge does not
+  move when `capabilities.send` flips.
+- The samples: `ConversationScreen.FailedWithRows` on both apps, from the family chat that iOS's held long chat uses
+  (`docs/scratch/V3-05/` in the main checkout). Android's is the whole chat, taller than its room, and Android also has
+  `LongChat`, without the sheet. iOS's is the chat's newest seven rows, which fill the room at the default text size
+  with none under the bar: the whole chat fails the audit on the row cut under the bar ("Contrast failed: Daniel", in
+  light and dark), the misread that holds the long chat for V2-557. `ConversationFootTests` covers the taller case on
+  iOS meanwhile, over 40 rows in every variant. `Failed` is the failure before any row.
+
 **Boundaries.**
 - `sending` (mautrix engineer) owns every write command: send, attachment, retry, edit, delete, forward and mark
   read. It also maps a chat's capabilities (V2-181). This feature calls the commands and draws their outcomes. Its
@@ -208,6 +227,10 @@ systems), from `sent_at` and now in the device's zone, and a bubble's time from 
   largest-text Failed preview shows it (the art director, 2026-12-17, major). Redesign: the failure never shares pixels
   with a row. Either drop the rows and centre it alone, or keep them and give it a full-width line in the foot, as the
   read-only line has. V2-569, which also gives the read-only line the composer's height.
+  - Answered (V2-569): keep the rows, with the failure a callout in the foot. See Design, "The foot and the failed
+    state".
+  - Open: iOS's `FailedWithRows` is a chat that just fills its room. Once V2-557's audit pages a screen taller than its
+    room, it takes the whole family chat, as Android's does.
 - **V2-96 as a batch ticket.** Its merged parts are history (see Slices). Its open minors become one polish slice
   (slice 15). Two minors belong to the chat list (`ChatListRow.5` RTL ticks, `SummaryLine`'s short form), and I move
   them to `chat-list`.

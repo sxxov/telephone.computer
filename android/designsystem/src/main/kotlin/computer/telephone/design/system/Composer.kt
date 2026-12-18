@@ -31,6 +31,10 @@ import androidx.compose.ui.res.stringResource
 // corner it has at one line. Send is off while the field is empty, on the canvas's disabled fill so it stands no
 // lighter than Attach, and sending is always a tap on it; the composer has no refine button (SU-3). A swipe to reply
 // raises the field's focus through focus (C151).
+// The room a conversation leaves under the composer, above the navigation bar or the keyboard. A line drawn in the
+// composer's place keeps it too, so the timeline's bottom edge does not move between them.
+val composerBottomInset = Tokens.Space.x1
+
 @Composable
 fun Composer(
     state: TextFieldState,

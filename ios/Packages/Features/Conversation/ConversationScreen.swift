@@ -4,11 +4,15 @@ import SwiftUI
 
 /// The read-only line and a send refused for it say the same words.
 private let readOnlySentence = "You can't send messages to this chat."
+/// The failed state says the same words alone and in the foot.
+private let stoppedSentence = "This chat stopped updating"
 
 /// ConversationScreen is one chat (Route.conversation): its bar, its timeline, and the composer, or the line that says
 /// the source takes no message here (RFC 6.4). It is pushed on the app's stack, whose bar it fills. A message with
 /// suggestions draws its group in its cell; the reply sheet, or the strip it shrinks to, stands over the composer while
-/// the person replies to one, as the model holds it.
+/// the person replies to one, as the model holds it. Once a stream fails, the failure never shares pixels with a row:
+/// with rows, it is a callout of its own above the foot, where the newest rows end, which the timeline keeps clear of
+/// as it does the composer; with none, it stands alone in the middle.
 public struct ConversationScreen: View {
     @State private var model: ConversationModel
     /// The calendar a message's time and day are read in.
@@ -46,12 +50,21 @@ public struct ConversationScreen: View {
                 }
             }
         } composer: {
-            foot
+            VStack(spacing: 0) {
+                ContentSwitch(model.failed && !model.feed.rows.isEmpty) { failedWithRows in
+                    if failedWithRows {
+                        Callout(tone: .warning, symbol: "exclamationmark.triangle", message: stoppedSentence)
+                            .padding(.horizontal, Tokens.Layout.screenMarginList)
+                            .padding(.bottom, Tokens.Space.x2)
+                    }
+                }
+                foot
+            }
         }
         .background(.surfaceConversationCanvas)
         .overlay {
-            if model.failed {
-                ContentUnavailableView("This chat stopped updating", systemImage: "exclamationmark.triangle")
+            if model.failed && model.feed.rows.isEmpty {
+                ContentUnavailableView(stoppedSentence, systemImage: "exclamationmark.triangle")
             }
         }
         .navigationTitle(model.chat?.title ?? "")
@@ -96,17 +109,9 @@ public struct ConversationScreen: View {
                 text: $model.composerText, onAttach: attach ? onAttach : nil,
                 onSend: { Task { await model.send() } }
             )
-            .padding(.bottom, Tokens.Space.x2)
+            .padding(.bottom, Composer.bottomInset)
         case .readOnly:
-            // A bar the width of the screen, as the source draws it, so the words keep the most room per line.
-            Text(readOnlySentence)
-                .font(Tokens.Typography.supporting)
-                .foregroundStyle(.textSecondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, Tokens.Layout.screenMarginList)
-                .padding(.vertical, Tokens.Space.x3)
-                .background(.surfaceBarConversation, ignoresSafeAreaEdges: .bottom)
+            FootLine(readOnlySentence)
         }
     }
 
@@ -246,9 +251,53 @@ extension ConversationModel.Unsent {
         }
     }
 
+    /// A group chat that fills its room whose streams failed after its first page: the rows it gave, and the failure
+    /// above the composer, below the newest of them.
+    public struct ConversationScreenFailedWithRows: View {
+        public init() {}
+
+        public var body: some View {
+            let rows = makeFamilyRows()
+            var core = FakeCoreAPI()
+            core.onObserveChat = { _ in .makeStream([.makePreview("Family", initials: "F", kind: .group)]) }
+            core.onObserveTimeline = { _ in
+                AsyncThrowingStream {
+                    $0.yield(.snapshot(rows))
+                    $0.finish(throwing: CoreAPIError.malformed("core.v1.ObserveTimelineResponse"))
+                }
+            }
+            return NavigationStack { ConversationScreen(core: core, chatKey: "family") }
+        }
+    }
+
+    /// The newest of a family's group chat, as many as fill the room at the default text size with none under the bar,
+    /// all of one earlier day, so its chip says the same date with its year on whatever day it is drawn.
+    private func makeFamilyRows() -> [TimelineRow] {
+        let day = ISO8601DateFormatter().date(from: "2025-11-08T18:00:00Z")!
+        return [
+            TimelineRow.makeSample("Does anyone have the big folding table? Ours broke at the barbecue") {
+                $0.senderName = "Grace"
+                $0.opensDay = true
+            },
+            .makeSample("It's in the garage, I'll get it out on Friday") { $0.senderName = "Dad" },
+            .makeSample("Thank you!") { $0.senderName = "Grace" },
+            .makeSample("Remember it's Grandma's birthday the week after, so let's plan a card") {
+                $0.senderName = "Mum"
+            },
+            .makeSample("I can pick one up on my way", fromMe: true),
+            .makeSample("Let's all sign it on Saturday") { $0.senderName = "Daniel" },
+            .makeSample("Good idea") { $0.senderName = "Mum" },
+        ].map { row in
+            var sent = row
+            sent.sentAt = day
+            return sent
+        }
+    }
+
     #Preview("Waiting") { ConversationScreenWaiting() }
     #Preview("ShortChat") { ConversationScreenShortChat() }
     #Preview("Failed") { ConversationScreenFailed() }
+    #Preview("FailedWithRows") { ConversationScreenFailedWithRows() }
     #Preview("Suggestions") { ConversationScreenSuggestions() }
     #Preview("ReplySheet") { ConversationScreenReplySheet() }
     #Preview("ReplyStrip") { ConversationScreenReplyStrip() }
@@ -261,11 +310,13 @@ extension ConversationModel.Unsent {
     }
 
     extension ChatRow {
-        /// A chat with one person, whose source lets them send to it, with files.
-        fileprivate nonisolated static func makePreview(_ title: String, initials: String) -> ChatRow {
+        /// A chat, with one person unless kind says otherwise, whose source lets them send to it, with files.
+        fileprivate nonisolated static func makePreview(
+            _ title: String, initials: String, kind: ChatKind = .direct
+        ) -> ChatRow {
             let capabilities = ChatCapabilities(send: true, reply: true, react: true, attach: true)
             return ChatRow(
-                key: title, title: title, kind: .direct, capabilities: capabilities, initials: initials,
+                key: title, title: title, kind: kind, capabilities: capabilities, initials: initials,
                 history: ChatHistory(sync: .default))
         }
     }

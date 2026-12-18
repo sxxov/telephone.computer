@@ -1,13 +1,12 @@
 package computer.telephone.feature.conversation
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -26,25 +25,25 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.text.style.TextAlign
 import computer.telephone.core.client.ChatCapabilities
-import computer.telephone.core.client.ChatHistory
-import computer.telephone.core.client.ChatKind
 import computer.telephone.core.client.ChatRow
-import computer.telephone.core.client.HistorySync
 import computer.telephone.core.client.MessageStatus
 import computer.telephone.core.client.RunPosition
 import computer.telephone.design.system.Avatar
 import computer.telephone.design.system.AvatarSize
+import computer.telephone.design.system.Callout
+import computer.telephone.design.system.CalloutTone
 import computer.telephone.design.system.Composer
+import computer.telephone.design.system.ContentSwitch
 import computer.telephone.design.system.ConversationColumn
 import computer.telephone.design.system.EmptyState
+import computer.telephone.design.system.FootLine
+import computer.telephone.design.system.Notice
 import computer.telephone.design.system.ScreenPreviews
 import computer.telephone.design.system.Symbols
 import computer.telephone.design.system.TelephoneTheme
 import computer.telephone.design.system.Tokens
-import computer.telephone.design.system.makeSampleRow
-import java.time.Instant
+import computer.telephone.design.system.composerBottomInset
 
 // ConversationScreen is the chat its model observes, over the composer the model holds, its sends handed to the model.
 // onAttach opens the attachment picker: Attach is drawn only while the chat takes files and there is a picker.
@@ -99,9 +98,10 @@ class ReplyCommands(
 // default the reply sheet the state's reply shows, with an Ask field of its own, or the strip it shrinks to, and
 // nothing while the person replies to no message. Until the first snapshot arrives,
 // rows is null and the timeline draws nothing, so its first frame is complete (RFC 6.4). The composer keeps its words
-// until the model takes them, and once either stream fails, what they gave stays under the failure. Where the source
-// takes no message, its read-only line is the bottom bar in the composer's place, filling down behind the system's
-// navigation bar as a bar does, and the timeline takes the room above it.
+// until the model takes them. Once either stream fails, what they gave stays, and the failure never shares pixels with
+// a row: with rows, it is a callout of its own above the foot, where the newest rows end, which the timeline keeps
+// clear of as it does the composer; with none, it stands alone in the timeline's room. Where the source takes no
+// message, its read-only line is the bottom bar in the composer's place, and the timeline takes the room above it.
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun ConversationScreen(
@@ -124,23 +124,31 @@ fun ConversationScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surfaceBarConversation),
             )
         },
-        bottomBar = { if (foot == Foot.ReadOnly) ReadOnlyLine() },
+        bottomBar = { if (foot == Foot.ReadOnly) FootLine(stringResource(R.string.conversation_read_only)) },
     ) { bars ->
         ConversationColumn(
             timeline = {
                 if (rows != null) {
                     Timeline(rows, Modifier.fillMaxSize().testTag(TIMELINE), actions.reply, state.sheetKey)
                 }
+                if (state.failed && rows.isNullOrEmpty()) {
+                    EmptyState(Symbols.warning, stringResource(R.string.conversation_stopped))
+                }
             },
             reply = reply,
             composer = {
-                if (foot is Foot.Composer) {
-                    Composer(
-                        state = composer,
-                        onAttach = actions.onAttach.takeIf { foot.attach },
-                        onSend = actions.onSend,
-                        modifier = Modifier.padding(bottom = Tokens.Space.x1).testTag(COMPOSER),
-                    )
+                Column {
+                    ContentSwitch(state.failed && !rows.isNullOrEmpty(), Modifier.fillMaxWidth()) { failedWithRows ->
+                        if (failedWithRows) FailureCallout()
+                    }
+                    if (foot is Foot.Composer) {
+                        Composer(
+                            state = composer,
+                            onAttach = actions.onAttach.takeIf { foot.attach },
+                            onSend = actions.onSend,
+                            modifier = Modifier.padding(bottom = composerBottomInset).testTag(COMPOSER),
+                        )
+                    }
                 }
             },
             modifier =
@@ -150,8 +158,20 @@ fun ConversationScreen(
                     .consumeWindowInsets(bars)
                     .imePadding(),
         )
-        if (state.failed) EmptyState(Symbols.error, stringResource(R.string.conversation_stopped))
     }
+}
+
+// The failure above the foot, on the canvas, below the newest row.
+@Composable
+private fun FailureCallout() {
+    Callout(
+        Notice(Symbols.warning, stringResource(R.string.conversation_stopped), tone = CalloutTone.Warning),
+        Modifier.padding(
+            start = Tokens.Layout.screenMarginList,
+            end = Tokens.Layout.screenMarginList,
+            bottom = Tokens.Space.x2,
+        ),
+    )
 }
 
 // BarTitle is the chat's letter avatar and its name. The bar's trailing side is the history ring's: both features draw
@@ -167,24 +187,6 @@ private fun BarTitle(chat: ChatRow) {
     }
 }
 
-// ReadOnlyLine says the source takes no message from this account here, across the screen's width, as the source
-// draws it, so the words keep the most room per line.
-@Composable
-private fun ReadOnlyLine() {
-    Text(
-        stringResource(R.string.conversation_read_only),
-        style = Tokens.Typography.supporting,
-        color = TelephoneTheme.colors.textSecondary,
-        textAlign = TextAlign.Center,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .background(TelephoneTheme.colors.surfaceBarConversation)
-                .navigationBarsPadding()
-                .padding(horizontal = Tokens.Layout.screenMarginList, vertical = Tokens.Space.x3),
-    )
-}
-
 // The tags the jank harness and device journeys find the screen's parts by.
 const val TIMELINE = "timeline"
 const val COMPOSER = "composer"
@@ -198,16 +200,39 @@ private fun ConversationScreenPreview() {
     }
 }
 
-// A chat whose streams failed after its first page: what they gave, under the failure.
+// A chat whose streams failed before any row arrived: the failure alone.
 @ScreenPreviews
 @Composable
 private fun ConversationScreenFailedPreview() {
     TelephoneTheme {
         ConversationScreen(
-            ConversationState(sampleChat, sampleRows, failed = true),
+            ConversationState(sampleChat, emptyList(), failed = true),
             rememberTextFieldState(),
             ConversationActions(),
         )
+    }
+}
+
+// A group chat taller than its room whose streams failed after its first page: the rows it gave, and the failure above
+// the composer, below the newest of them.
+@ScreenPreviews
+@Composable
+private fun ConversationScreenFailedWithRowsPreview() {
+    TelephoneTheme {
+        ConversationScreen(
+            ConversationState(familyChat, familyRows, failed = true),
+            rememberTextFieldState(),
+            ConversationActions(),
+        )
+    }
+}
+
+// A group chat taller than its room, which opens at its newest message.
+@ScreenPreviews
+@Composable
+private fun ConversationScreenLongChatPreview() {
+    TelephoneTheme {
+        ConversationScreen(ConversationState(familyChat, familyRows), rememberTextFieldState(), ConversationActions())
     }
 }
 
@@ -233,16 +258,8 @@ private fun ConversationScreenWaitingPreview() {
     }
 }
 
-// A group the account may post in and send files to; with no picker yet, the screen draws no Attach.
-internal val sampleChat =
-    ChatRow(
-        title = "Book club",
-        initials = "BC",
-        kind = ChatKind.GROUP,
-        capabilities = ChatCapabilities(send = true, attach = true),
-        history = ChatHistory(sync = HistorySync.DEFAULT),
-    )
-
+// The book club's messages: others' under their senders' names, and the person's own in each state a send passes
+// through.
 private val sampleRows =
     listOf(
         makeSampleMessage("a", "Ana", "Has everyone finished the last chapter?", "2026-11-08T08:58:00Z")
@@ -261,12 +278,3 @@ private val sampleRows =
         makeSampleMessage("f", "", "I'll bring snacks", "2026-11-08T09:42:00Z", MessageStatus.PENDING)
             .copy(run = RunPosition.LAST),
     )
-
-internal fun makeSampleMessage(
-    key: String,
-    sender: String,
-    text: String,
-    sentAt: String,
-    status: MessageStatus = MessageStatus.READ,
-) = makeSampleRow(text, fromMe = sender.isEmpty(), status = status, senderName = sender)
-    .copy(key = key, sentAt = Instant.parse(sentAt))

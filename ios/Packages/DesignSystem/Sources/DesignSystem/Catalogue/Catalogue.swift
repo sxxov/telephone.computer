@@ -34,6 +34,7 @@
                 CatalogueBoard("TimelineNote", TimelineNoteBoard()),
                 CatalogueBoard("Suggestions", SuggestionGroupBoard()),
                 CatalogueBoard("Composer", ComposerBoard()),
+                CatalogueBoard("FootLine", FootLineBoard()),
                 CatalogueBoard("ReplyStrip", ReplyStripBoard()),
                 CatalogueBoard("ReplySheet", ReplySheetBoard()),
                 CatalogueBoard("HistoryRing", HistoryRingBoard()),

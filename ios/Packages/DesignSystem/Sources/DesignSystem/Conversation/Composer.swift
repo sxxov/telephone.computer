@@ -14,6 +14,10 @@ public struct Composer: View {
     @StandaloneHit private var hit
     @FieldShape private var fieldShape
 
+    /// The room a conversation leaves under the composer, above the home indicator or the keyboard. A line drawn in
+    /// the composer's place keeps it too, so the timeline's bottom edge does not move between them.
+    public static let bottomInset = Tokens.Space.x2
+
     /// focus, when given, is the field's focus, which a swipe to reply raises (C151).
     public init(
         text: Binding<String>,

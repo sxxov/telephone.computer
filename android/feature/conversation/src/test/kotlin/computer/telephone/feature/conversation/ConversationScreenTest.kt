@@ -3,6 +3,9 @@ package computer.telephone.feature.conversation
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
@@ -34,10 +37,14 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 // The conversation's foot and what it says: the composer whole on screen under whatever reply it is given, the source's
-// read-only line in its place, Attach only with a picker, and why a send wrote nothing.
+// read-only line in its place, leaving the timeline where the composer does, Attach only with a picker, why a send
+// wrote nothing, and a failure that never shares pixels with a row. Text is measured by the platform's own fonts, as
+// the previews draw it, so a height measured here is the one a phone shows.
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ConversationScreenTest {
     @get:Rule
     val compose = createComposeRule()
@@ -114,6 +121,55 @@ class ConversationScreenTest {
     }
 
     @Test
+    fun aFailureWithRowsEndsTheTimelineAboveItAtEveryTextSize() {
+        var fontScale by mutableStateOf(1f)
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = fontScale)) {
+                TelephoneTheme {
+                    ConversationScreen(
+                        ConversationState(chat = bookClub, rows = screenful, failed = true),
+                        rememberTextFieldState(),
+                        ConversationActions(),
+                    )
+                }
+            }
+        }
+        for (scale in listOf(1f, LARGEST_FONT_SCALE)) {
+            fontScale = scale
+            compose.waitForIdle()
+            val failure = compose.onNodeWithText("This chat stopped updating").assertIsDisplayed().getBoundsInRoot()
+            val timeline = compose.onNodeWithTag(TIMELINE).getBoundsInRoot()
+            val newest = compose.onNodeWithText(screenful.last().text).assertIsDisplayed().getBoundsInRoot()
+            val composer = compose.onNodeWithTag(COMPOSER).getBoundsInRoot()
+            assertTrue("at $scale, the rows end above the failure", timeline.bottom <= failure.top)
+            assertTrue("at $scale, the newest row is whole above it", newest.bottom <= timeline.bottom)
+            assertTrue("at $scale, the composer stays under it", failure.bottom <= composer.top)
+        }
+    }
+
+    @Test
+    fun theReadOnlyLineLeavesTheTimelineWhereTheComposerDoes() {
+        var send by mutableStateOf(true)
+        compose.setContent {
+            TelephoneTheme {
+                ConversationScreen(
+                    ConversationState(chat = bookClub.copy(capabilities = ChatCapabilities(send = send)), screenful),
+                    rememberTextFieldState(),
+                    ConversationActions(),
+                )
+            }
+        }
+        val withComposer = compose.onNodeWithTag(TIMELINE).getBoundsInRoot().bottom
+
+        send = false
+        compose.waitForIdle()
+
+        compose.onNodeWithText("You can't send messages to this chat.").assertIsDisplayed()
+        assertEquals(withComposer, compose.onNodeWithTag(TIMELINE).getBoundsInRoot().bottom)
+    }
+
+    @Test
     fun aChatTheSourceTakesNoMessageInShowsTheReadOnlyLineInsteadOfTheComposer() {
         compose.setContent {
             TelephoneTheme {
@@ -151,6 +207,9 @@ class ConversationScreenTest {
             capabilities = ChatCapabilities(send = true, attach = true),
             history = ChatHistory(sync = HistorySync.DEFAULT),
         )
+
+    // More rows than the screen holds at any text size, the newest last.
+    private val screenful = List(40) { makeSampleRow("Message $it", fromMe = it % 3 == 0).copy(key = "m$it") }
 
     private val long = List(40) { "The plan for Saturday, sentence $it of many." }.joinToString(" ")
 }
