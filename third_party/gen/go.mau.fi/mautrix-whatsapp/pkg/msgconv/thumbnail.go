@@ -21,6 +21,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -45,11 +46,14 @@ const thumbnailMinSize = 24
 // 24 MiB is about the least a phone gives the bridge, as in an iOS notification extension.
 const maxDecodeBytes = 24 << 20
 
+// errDecodeTooLarge is an image whose decode would take more memory than maxDecodeBytes.
+var errDecodeTooLarge = errors.New("image is too large to decode")
+
 // checkDecodeSize reads the header of source, whose config is cfg, and refuses an image whose decoding would take more
 // than maxDecodeBytes with canvas more bytes, which the caller allocates beside the decoded image. It leaves source
 // at its start.
 func checkDecodeSize(source io.Reader, cfg image.Config, format string, canvas func(image.Config) int64) error {
-	tooLarge := fmt.Errorf("image is too large to decode (%dx%d %s)", cfg.Width, cfg.Height, format)
+	tooLarge := fmt.Errorf("%w (%dx%d %s)", errDecodeTooLarge, cfg.Width, cfg.Height, format)
 	// A decoder takes at least a byte a pixel, so an image of more pixels, or of a longer side, is refused before its
 	// bytes are counted, which could overflow.
 	if int64(cfg.Width)*int64(cfg.Height) > maxDecodeBytes || max(cfg.Width, cfg.Height) > maxDecodeBytes {

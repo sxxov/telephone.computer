@@ -28,7 +28,13 @@ type rowContent struct {
 // action, which names the call's medium when the network does, and its text keeps upstream's body, so the inbox's
 // preview and a quote show a call by the body upstream sent. Upstream marks other parts with actions too, such as a
 // notice of missing history, so only a call's makes a call.
+//
+// A forwarded message, which the network's connector wraps whole in MSC4553 under a header of upstream's, makes the
+// row the message itself makes, under forwardedNotice (markForwarded).
 func buildContent(c *event.MessageEventContent, raw map[string]any) (rowContent, error) {
+	if forwarded := c.MSC4553Forwarded.GetContent(); forwarded != nil {
+		return buildContent(markForwarded(forwarded), raw)
+	}
 	if action := c.BeeperActionMessage; action != nil && action.Type == event.BeeperActionMessageCall {
 		media, err := json.Marshal(&event.MessageEventContent{MsgType: c.MsgType, BeeperActionMessage: action})
 		return rowContent{kind: corev1.RowKind_ROW_KIND_CALL, text: c.Body, media: string(media)}, err
@@ -39,6 +45,40 @@ func buildContent(c *event.MessageEventContent, raw map[string]any) (rowContent,
 		body.kind = corev1.RowKind_ROW_KIND_NOTICE
 	}
 	return body, err
+}
+
+// forwardedNotice heads a forwarded message's row, in the words and markup mautrix-whatsapp used before it wrapped
+// forwards in MSC4553: a row has no forward mark of its own, so the notice keeps a forward's rows as they were.
+const (
+	forwardedNotice       = "↷ Forwarded"
+	forwardedNoticeMarkup = "<p><em>" + forwardedNotice + "</em></p>"
+)
+
+// markForwarded returns a copy of a forwarded message's content under forwardedNotice: above a text or a media
+// message's caption, or as the caption of media with none. Any other kind, such as a location or a sticker, which
+// carry no caption, takes no notice, as upstream's header leaves them too.
+func markForwarded(original *event.MessageEventContent) *event.MessageEventContent {
+	c := *original
+	if !c.MsgType.IsMedia() && !c.MsgType.IsText() {
+		return &c
+	}
+	if c.MsgType.IsMedia() && c.GetCaption() == "" {
+		// The notice takes the body, which named the file, so the name moves to its own field.
+		c.FileName, c.Body, c.FormattedBody = c.GetFileName(), forwardedNotice, forwardedNoticeMarkup
+	} else {
+		c.Body, c.FormattedBody = forwardedNotice+"\n\n"+c.Body,
+			forwardedNoticeMarkup+formatHTML(c.GetFormattedCaption(), c.Body)
+	}
+	c.Format = event.FormatHTML
+	return &c
+}
+
+// formatHTML is a text's markup: formatted where the network gave it, or the plain text as HTML.
+func formatHTML(formatted, text string) string {
+	if formatted != "" {
+		return formatted
+	}
+	return event.TextToHTML(text)
 }
 
 // convertContent takes whether the content has media from hasMedia rather than from its media fields: a reply's

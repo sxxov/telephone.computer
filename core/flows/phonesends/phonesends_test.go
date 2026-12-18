@@ -237,3 +237,61 @@ func makePhoneEdit(target *events.Message) *events.Message {
 		DestinationJID: new(info.Chat.String()), Message: edit,
 	}}}
 }
+
+// A message the user forwards from the phone shows as WhatsApp's forwarded message: the message itself under a
+// "↷ Forwarded" notice, since the row has no forward mark of its own, and a location with no text, as one not forwarded
+// does. Each is the phone-sends case's first text, its message replaced by the forwarded kind. A forwarded photo or
+// voice note is core/bridge's to check, as the core takes no contact's media yet.
+func TestAForwardedMessageShowsAsTheMessageUnderAForwardedNotice(t *testing.T) {
+	t.Parallel()
+	entries, err := replay.ReadRecording(bytes.NewReader(recordings.ReadCase(t, "whatsapp", "phone-sends")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(entries, func(entry replay.RecordingEntry) bool {
+		message, ok := entry.Decoded.(*events.Message)
+		return ok && message.Message.GetReactionMessage() == nil
+	})
+	if i < 0 {
+		t.Fatal("phone-sends holds no text the phone sent")
+	}
+	target := entries[i].Decoded.(*events.Message)
+	forwarded := &waE2E.ContextInfo{IsForwarded: proto.Bool(true), ForwardingScore: proto.Uint32(1)}
+	for name, tc := range map[string]struct {
+		message *waE2E.Message
+		text    string
+		kind    corev1.MediaKind
+	}{
+		"a text": {message: &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+			Text: proto.String(sink.Sentinel), ContextInfo: forwarded}},
+			text: "↷ Forwarded\n\n" + sink.Sentinel, kind: corev1.MediaKind_MEDIA_KIND_NONE},
+		"a location": {message: &waE2E.Message{LocationMessage: &waE2E.LocationMessage{
+			DegreesLatitude: proto.Float64(52.37), DegreesLongitude: proto.Float64(4.89), ContextInfo: forwarded}},
+			kind: corev1.MediaKind_MEDIA_KIND_LOCATION},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				server := phone.New(t)
+				handset := server.AddPhoneWithLID(user, phone.FindRecordedCompanion(t, entries))
+				c, network := linkCore(t, server, handset)
+				chat := canon.FormatChatKey(network.Connector.GetName().NetworkID, user,
+					string(waid.MakePortalID(target.Info.Chat)))
+				sent := *target
+				sent.Message, sent.RawMessage = nil, &waE2E.Message{DeviceSentMessage: &waE2E.DeviceSentMessage{
+					DestinationJID: proto.String(target.Info.Chat.String()), Message: tc.message}}
+				if err := server.ServePhoneMessage(handset.FindCompanion(), &sent); err != nil {
+					t.Fatal(err)
+				}
+				synctest.Wait()
+				rows := app.ReadTimeline(t, c.Services.Chat, chat)
+				if len(rows) != 1 {
+					t.Fatalf("the chat shows %d rows; want the forwarded message", len(rows))
+				}
+				if kind := rows[0].GetSummary().GetMediaKind(); rows[0].GetText() != tc.text || kind != tc.kind {
+					t.Errorf("the row shows %q, %s; want %q, %s", rows[0].GetText(), kind, tc.text, tc.kind)
+				}
+			})
+		})
+	}
+}

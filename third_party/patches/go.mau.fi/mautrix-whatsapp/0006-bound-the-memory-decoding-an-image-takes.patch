@@ -45,16 +45,18 @@ conversion does. A 12 MP camera photo, a baseline 4:2:0 JPEG, takes 17 MiB and k
  	seekErr := seekToStart(file)
  	if err != nil {
  		return nil, fmt.Errorf("failed to decode image config: %w", err)
-@@ -577,6 +577,8 @@ func decodeImage(file io.Reader) (image.Image, error) {
+@@ -577,6 +577,10 @@ func decodeImage(file io.Reader) (image.Image, error) {
  		return nil, fmt.Errorf("%w: image is too large for re-encoding", bridgev2.ErrMediaTooLarge)
  	} else if seekErr != nil {
  		return nil, fmt.Errorf("failed to seek file after reading image config: %w", seekErr)
-+	} else if err = checkDecodeSize(file, cfg, format, canvas); err != nil {
++	} else if err = checkDecodeSize(file, cfg, format, canvas); errors.Is(err, errDecodeTooLarge) {
 +		return nil, fmt.Errorf("%w: %w", bridgev2.ErrMediaTooLarge, err)
++	} else if err != nil {
++		return nil, err
  	}
  	decodedImg, _, err := image.Decode(file)
  	if err != nil {
-@@ -590,7 +592,7 @@ func decodeImage(file io.Reader) (image.Image, error) {
+@@ -590,7 +594,7 @@ func decodeImage(file io.Reader) (image.Image, error) {
  }
  
  func convertToJPEG(file *os.File) error {
@@ -63,7 +65,7 @@ conversion does. A 12 MP camera photo, a baseline 4:2:0 JPEG, takes 17 MiB and k
  	if err != nil {
  		return err
  	}
-@@ -609,8 +611,15 @@ func convertToJPEG(file *os.File) error {
+@@ -609,8 +613,15 @@ func convertToJPEG(file *os.File) error {
  	return nil
  }
  
@@ -82,7 +84,7 @@ conversion does. A 12 MP camera photo, a baseline 4:2:0 JPEG, takes 17 MiB and k
  	}
 --- a/pkg/msgconv/thumbnail.go
 +++ b/pkg/msgconv/thumbnail.go
-@@ -17,10 +17,13 @@
+@@ -17,10 +17,14 @@
  package msgconv
  
  import (
@@ -90,13 +92,14 @@ conversion does. A 12 MP camera photo, a baseline 4:2:0 JPEG, takes 17 MiB and k
  	"bytes"
  	"context"
 +	"encoding/binary"
++	"errors"
  	"fmt"
  	"image"
 +	"image/color"
  	"image/jpeg"
  	"image/png"
  	"io"
-@@ -37,8 +40,202 @@ import (
+@@ -37,8 +41,205 @@ import (
  const thumbnailMaxSize = 72
  const thumbnailMinSize = 24
  
@@ -105,11 +108,14 @@ conversion does. A 12 MP camera photo, a baseline 4:2:0 JPEG, takes 17 MiB and k
 +// 24 MiB is about the least a phone gives the bridge, as in an iOS notification extension.
 +const maxDecodeBytes = 24 << 20
 +
++// errDecodeTooLarge is an image whose decode would take more memory than maxDecodeBytes.
++var errDecodeTooLarge = errors.New("image is too large to decode")
++
 +// checkDecodeSize reads the header of source, whose config is cfg, and refuses an image whose decoding would take more
 +// than maxDecodeBytes with canvas more bytes, which the caller allocates beside the decoded image. It leaves source
 +// at its start.
 +func checkDecodeSize(source io.Reader, cfg image.Config, format string, canvas func(image.Config) int64) error {
-+	tooLarge := fmt.Errorf("image is too large to decode (%dx%d %s)", cfg.Width, cfg.Height, format)
++	tooLarge := fmt.Errorf("%w (%dx%d %s)", errDecodeTooLarge, cfg.Width, cfg.Height, format)
 +	// A decoder takes at least a byte a pixel, so an image of more pixels, or of a longer side, is refused before its
 +	// bytes are counted, which could overflow.
 +	if int64(cfg.Width)*int64(cfg.Height) > maxDecodeBytes || max(cfg.Width, cfg.Height) > maxDecodeBytes {

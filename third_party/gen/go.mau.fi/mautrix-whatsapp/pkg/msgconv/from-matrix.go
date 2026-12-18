@@ -577,8 +577,10 @@ func decodeImage(file io.Reader, canvas func(image.Config) int64) (image.Image, 
 		return nil, fmt.Errorf("%w: image is too large for re-encoding", bridgev2.ErrMediaTooLarge)
 	} else if seekErr != nil {
 		return nil, fmt.Errorf("failed to seek file after reading image config: %w", seekErr)
-	} else if err = checkDecodeSize(file, cfg, format, canvas); err != nil {
+	} else if err = checkDecodeSize(file, cfg, format, canvas); errors.Is(err, errDecodeTooLarge) {
 		return nil, fmt.Errorf("%w: %w", bridgev2.ErrMediaTooLarge, err)
+	} else if err != nil {
+		return nil, err
 	}
 	decodedImg, _, err := image.Decode(file)
 	if err != nil {

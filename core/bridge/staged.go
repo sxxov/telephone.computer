@@ -41,11 +41,16 @@ var (
 // upper case, so none begins with it, and a send naming a taken file is refused before it can move the file away.
 const takenPrefix = "send-"
 
+// copyPrefix begins the name of a staged file's copy that a network's connector may rewrite (copyStaged). As with
+// takenPrefix, none of WriteStaged's names begins with it, and a send naming a copy is refused.
+const copyPrefix = "copy-"
+
 // WriteStaged writes the file src streams into the outbox's media directory under a name of its own, fresh each time,
-// and returns the name, an OutboxFile's Staged. It is the one way into the directory, so no two sends share a file, and
-// it reads a stream, an open file or a picker's, never a path. A file larger than the limit is not staged, and fits is
-// false with no error: a refusal of the user's file. An error can quote the stream's source, so it is a sensitive.Err.
-// A file it does not stage leaves nothing there.
+// and returns the name, an OutboxFile's Staged. It is the one way a file to send enters the directory, so no two sends
+// share a file; the one other file written there is a connector's copy of one (copyStaged). It reads a stream, an
+// open file or a picker's, never a path. A file larger than the limit is not staged, and fits is false with no error:
+// a refusal of the user's file. An error can quote the stream's source, so it is a sensitive.Err. A file it does not
+// stage leaves nothing there.
 func (c *Connector) WriteStaged(src io.Reader) (name string, fits bool, err error) {
 	root, err := os.OpenRoot(c.media)
 	if err != nil {
@@ -88,7 +93,7 @@ func writeStagedFile(root *os.Root, name string, src io.Reader, limit int64) err
 func (c *Connector) takeStaged(ctx context.Context, name string, command id.EventID) (string, error) {
 	if !isStagedName(name) {
 		return "", errNotStaged
-	} else if strings.HasPrefix(name, takenPrefix) {
+	} else if strings.HasPrefix(name, takenPrefix) || strings.HasPrefix(name, copyPrefix) {
 		return "", errStagedTwice
 	}
 	root, err := os.OpenRoot(c.media)
@@ -143,6 +148,30 @@ func openStaged(media, name string) (file *os.File, err error) {
 		return nil, errors.Join(errNotStaged, err, file.Close())
 	}
 	return file, nil
+}
+
+// copyStaged copies the open staged file staged, which it closes, to a new file of its own in the media directory, and
+// returns the copy open for reading and writing at its start, with the function that closes and deletes it. A death
+// before the delete leaves the copy to SweepStaged.
+func copyStaged(media string, staged *os.File) (*os.File, func() error, error) {
+	root, err := os.OpenRoot(media)
+	if err != nil {
+		return nil, nil, errors.Join(err, staged.Close())
+	}
+	name := copyPrefix + rand.Text()
+	file, err := root.OpenFile(name, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return nil, nil, errors.Join(err, staged.Close(), root.Close())
+	}
+	release := func() error { return errors.Join(file.Close(), root.Remove(name), root.Close()) }
+	_, err = io.Copy(file, staged)
+	if err = errors.Join(err, staged.Close()); err == nil {
+		_, err = file.Seek(0, io.SeekStart)
+	}
+	if err != nil {
+		return nil, nil, errors.Join(err, release())
+	}
+	return file, release, nil
 }
 
 // readStagedName returns the name in the media directory of the file the send of row rowid names, or "" for none. A
@@ -210,8 +239,9 @@ func (c *Connector) deleteStaged(ctx context.Context, names ...string) {
 }
 
 // SweepStaged deletes each file in the media directory that no send names, of those in the outbox and those the user
-// can Retry (store.ReadRetryableStatuses): one whose send left the outbox and whose delete failed, and one staged for a
-// send the process died before writing. The lifecycle calls it once per core, as it starts and before any send can
+// can Retry (store.ReadRetryableStatuses): one whose send left the outbox and whose delete failed, one staged for a
+// send the process died before writing, and a connector's copy of one (copyStaged) the process died holding. The
+// lifecycle calls it once per core, as it starts and before any send can
 // stage a file: a file the app stages before the core opens would go too, and the app stages a file only to send it.
 func (c *Connector) SweepStaged(ctx context.Context) {
 	kept := map[string]bool{}

@@ -17,7 +17,9 @@ was in three cases:
 - A backfill's `ReadUpTo` with no double puppet: the position is what the user read on the network, so it is saved
   before the double puppet is looked up, not only when one marks the room read.
 - A read receipt from the user that finds no message to mark, neither in the database nor by stream order: it is
-  ignored, and now still moves the position to the receipt's `ReadUpTo`, outside a thread.
+  ignored, and now still moves the position to the receipt's `ReadUpTo`, under the condition upstream saves one with a
+  target: unless a thread's read is marked (`threadReadingIntent`), so a thread receipt whose root the room lacks
+  moves the position too, as it does upstream.
 
 The position only ever moves forward (`UpdateLastRead`'s upsert), so a backfill running outside the portal's event
 loop cannot move it back. The doc of `ReadUpTo` says it becomes the position even before the oldest message.

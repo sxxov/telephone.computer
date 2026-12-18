@@ -239,31 +239,13 @@ func (i *intent) DownloadMediaToFile(ctx context.Context, uri id.ContentURIStrin
 	err = read(file)
 	if released := release(); released != nil {
 		// The connector is done with the file; a copy left behind goes as the core next starts (SweepStaged).
-		i.c.log.ErrorContext(ctx, "a sent file's copy was not deleted", logging.Attr.LogErrClass(released))
+		i.c.log.ErrorContext(ctx, "a sent file did not close, or its copy was not deleted",
+			logging.Attr.LogErrClass(released))
 	}
 	if err != nil {
 		return bridgev2.CallbackError{Type: "read", Wrapped: err}
 	}
 	return nil
-}
-
-// copyStaged copies the open staged file staged, which it closes, into a new file in the media directory, where a death
-// leaves it to SweepStaged, and returns the copy open for reading and writing at its start, with the function that
-// closes and deletes it.
-func copyStaged(media string, staged *os.File) (*os.File, func() error, error) {
-	file, err := os.CreateTemp(media, "copy-")
-	if err != nil {
-		return nil, nil, errors.Join(err, staged.Close())
-	}
-	release := func() error { return errors.Join(file.Close(), os.Remove(file.Name())) }
-	_, err = io.Copy(file, staged)
-	if err = errors.Join(err, staged.Close()); err == nil {
-		_, err = file.Seek(0, io.SeekStart)
-	}
-	if err != nil {
-		return nil, nil, errors.Join(err, release())
-	}
-	return file, release, nil
 }
 
 func (i *intent) UploadMedia(context.Context, id.RoomID, []byte, string, string) (id.ContentURIString,

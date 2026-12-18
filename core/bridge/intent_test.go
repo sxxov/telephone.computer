@@ -1961,7 +1961,7 @@ func readPreview(ctx context.Context, s *store.Store) (*corev1.MessageSummary, e
 
 // A file the user sends reaches the network's connector as an open file, which a connector that may rewrite it gets as
 // a copy of its own: WhatsApp's converts a photo in place and encrypts its upload over it, and the staged file must
-// stay as it was for the user's Retry. The copy is gone once the connector is done. The connector's own error comes
+// stay as it was for the user's Retry. No send can take the copy, and it is gone once the connector is done. The connector's own error comes
 // back as bridgev2's CallbackError, which it unwraps to tell a file too large from a failed upload; the core's errors
 // quote nothing of the file, its name included, and media this side does not stage is refused.
 func TestAStagedFileReachesTheConnectorAsAFileOnlyACopyOfWhichItMayRewrite(t *testing.T) {
@@ -2009,6 +2009,11 @@ func TestAStagedFileReachesTheConnectorAsAFileOnlyACopyOfWhichItMayRewrite(t *te
 				if tc.writable {
 					if _, err := file.WriteAt([]byte("ciphertext"), 0); err != nil {
 						return err
+					}
+					// A send naming the copy while the connector holds it is refused, as one naming a taken file is.
+					if _, err := bot.c.takeStaged(t.Context(), filepath.Base(file.Name()), "$send"); !errors.Is(err,
+						errStagedTwice) {
+						t.Errorf("a send naming the copy answered %v; want it refused", err)
 					}
 				}
 				return tc.fail

@@ -496,8 +496,7 @@ const InitialBackfill = 50
 // Stop waits for outbox settlement and the goroutines Open started after bridgev2 cancels its background context.
 // It also ends the login state queues that bridgev2 keeps until the logins are deleted. bridgev2's Stop signals its
 // backfill queue but does not wait for it; the queue's batch ends with the context bridgev2 cancels, and its backoff
-// with the stop, which it watches since mautrix-go v0.34.0, so the wait lasts only as long as the network takes to
-// answer a cancel.
+// with the stop, which it watches, so the wait lasts only as long as the network takes to answer a cancel.
 func Stop(br *bridgev2.Bridge) {
 	br.Stop()
 	if matrix, ok := br.Matrix.(*Connector); ok {
