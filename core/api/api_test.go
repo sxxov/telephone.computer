@@ -247,7 +247,7 @@ func TestTheAppsCoreOffersWhatsAppsLinkFlows(t *testing.T) {
 		}
 		var want []string
 		for _, flow := range whatsapp.New().Connector.GetLoginFlows() {
-			want = append(want, flow.Name)
+			want = append(want, flow.Name.String())
 		}
 		if !slices.Equal(names, want) {
 			t.Errorf("the core offers the link flows %q; want WhatsApp's, %q", names, want)

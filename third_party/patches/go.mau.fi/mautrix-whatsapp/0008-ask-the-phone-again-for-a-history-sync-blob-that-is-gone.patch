@@ -23,7 +23,7 @@ again after its timeout.
 ---
 --- a/pkg/connector/backfill.go
 +++ b/pkg/connector/backfill.go
-@@ -103,7 +103,13 @@ func (wa *WhatsAppClient) historySyncLoop(ctx context.Context) {
+@@ -137,7 +137,13 @@ func (wa *WhatsAppClient) historySyncLoop(ctx context.Context) {
  	}
  }
  
@@ -38,7 +38,7 @@ again after its timeout.
  	err := wa.Main.DB.HSNotif.Put(ctx, wa.UserLogin.ID, evt)
  	if err != nil {
  		wa.UserLogin.Log.Err(err).Msg("Failed to store history sync notification in queue")
-@@ -143,6 +149,11 @@ func (wa *WhatsAppClient) downloadAndSaveWAHistorySyncData(ctx context.Context,
+@@ -200,6 +206,11 @@ func (wa *WhatsAppClient) downloadAndSaveWAHistorySyncData(ctx context.Context,
  		Msg("Downloading history sync")
  	blob, err := wa.Client.DownloadHistorySync(log.WithContext(ctx), evt, true)
  	if errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith403) || errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith404) || errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith410) {
@@ -50,7 +50,7 @@ again after its timeout.
  		log.Err(err).Msg("History sync blob is no longer available, dropping notification")
  		if err = wa.Main.DB.HSNotif.Delete(ctx, rowid); err != nil {
  			log.Err(err).Msg("Failed to delete queued history sync notification")
-@@ -194,6 +205,34 @@ func (wa *WhatsAppClient) downloadAndSaveWAHistorySyncData(ctx context.Context,
+@@ -260,6 +271,34 @@ func (wa *WhatsAppClient) downloadAndSaveWAHistorySyncData(ctx context.Context,
  	return
  }
  
@@ -82,12 +82,12 @@ again after its timeout.
 +	return nil
 +}
 +
- func (wa *WhatsAppClient) handleWAHistorySync(
- 	ctx context.Context,
- 	notif *waE2E.HistorySyncNotification,
+ func (wa *WhatsAppClient) getHistorySyncChatLIDs(ctx context.Context, evt *waHistorySync.HistorySync) map[types.JID]types.JID {
+ 	var pns []types.JID
+ 	for _, conv := range evt.GetConversations() {
 --- a/pkg/connector/client.go
 +++ b/pkg/connector/client.go
-@@ -59,6 +59,7 @@ func (wa *WhatsAppConnector) LoadUserLogin(ctx context.Context, login *bridgev2.
+@@ -58,6 +58,7 @@ func (wa *WhatsAppConnector) LoadUserLogin(ctx context.Context, login *bridgev2.
  		previousOwnLIDs:           exsync.NewSetWithItems(login.Metadata.(*waid.UserLoginMetadata).PreviousOwnLIDs),
  
  		onDemandHistorySyncRequests: make(map[types.JID]onDemandHistorySyncRequest),
@@ -95,9 +95,9 @@ again after its timeout.
  
  		disableNewsletter: store.BaseClientPayload.GetUserAgent().GetPlatform() == waWa6.ClientPayload_UserAgent_MACOS,
  	}
-@@ -142,6 +143,9 @@ type WhatsAppClient struct {
- 	onDemandHistorySyncLock     sync.Mutex
- 	onDemandHistorySyncRequests map[types.JID]onDemandHistorySyncRequest
+@@ -150,6 +151,9 @@ type WhatsAppClient struct {
+ 	onDemandHistorySyncFirstFailure  time.Time
+ 	onDemandHistorySyncDisabledUntil time.Time
  
 +	// The history sync chunks requested from the phone again, by original message ID and by sync type and chunk order.
 +	historySyncReuploads *exsync.Set[string]
@@ -107,7 +107,7 @@ again after its timeout.
  }
 --- a/pkg/connector/handlewhatsapp.go
 +++ b/pkg/connector/handlewhatsapp.go
-@@ -349,7 +349,7 @@ func (wa *WhatsAppClient) handleWAMessage(ctx context.Context, evt *events.Messa
+@@ -367,7 +367,7 @@ func (wa *WhatsAppClient) handleWAMessage(ctx context.Context, evt *events.Messa
  	if evt.Info.IsFromMe &&
  		evt.Message.GetProtocolMessage().GetHistorySyncNotification() != nil &&
  		wa.Main.Bridge.Config.Backfill.Enabled {

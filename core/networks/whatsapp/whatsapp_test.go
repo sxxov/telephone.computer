@@ -171,15 +171,15 @@ type link func(t *testing.T, process bridgev2.LoginProcess, handset *player.Phon
 // the owner approved, and no flow shows a QR code (CN-1) or asks for account-wide history.
 func TestOnlyThePairingCodeFlowIsOffered(t *testing.T) {
 	flows := New().Connector.GetLoginFlows()
-	if len(flows) != 1 || flows[0].ID != connector.LoginFlowIDPhone || flows[0].Name != "Pairing code" {
+	if len(flows) != 1 || flows[0].ID != connector.LoginFlowIDPhone || flows[0].Name.String() != "Pairing code" {
 		t.Fatalf("the flows are %+v; want the pairing code alone", flows)
 	}
 	const owners = "We only use your number to get your link code from WhatsApp. We never message your contacts."
-	if flows[0].Description != owners {
-		t.Errorf("the first flow's detail is %q; want %q", flows[0].Description, owners)
+	if flows[0].Description.String() != owners {
+		t.Errorf("the first flow's detail is %q; want %q", flows[0].Description.String(), owners)
 	}
 	for _, flow := range flows {
-		if strings.HasPrefix(flow.ID, connector.LoginFlowIDQR) || strings.Contains(flow.Name, "QR") {
+		if strings.HasPrefix(flow.ID, connector.LoginFlowIDQR) || strings.Contains(flow.Name.String(), "QR") {
 			t.Errorf("the flow %+v shows a QR code; want none", flow)
 		}
 	}

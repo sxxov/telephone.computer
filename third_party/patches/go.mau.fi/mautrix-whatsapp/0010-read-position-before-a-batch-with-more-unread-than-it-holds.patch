@@ -1,6 +1,6 @@
 Subject: [PATCH] backfill: read position before the batch when more messages are unread than it holds
 
-Upstream: not sent. The pull request below is the owner's to send (O-2). It applies to v0.2611.0; bridgev2 keeps the
+Upstream: not sent. The pull request below is the owner's to send (O-2). It applies to v0.2612.0; bridgev2 keeps the
 position only with the mautrix-go pull request that keeps the read position from backfill.
 
 `FetchMessages` answers a forward backfill of a chat with unread messages with `ReadUpTo`, just before the oldest of
@@ -18,8 +18,8 @@ they are unread.
 ---
 --- a/pkg/connector/backfill.go
 +++ b/pkg/connector/backfill.go
-@@ -684,12 +684,12 @@ func (wa *WhatsAppClient) FetchMessages(ctx context.Co
- 	resp.Forward = params.Forward
+@@ -816,12 +816,12 @@ func (wa *WhatsAppClient) FetchMessages(ctx context.Context, params bridgev2.Fet
+ 	resp.AggressiveDeduplication = !params.Forward
  	resp.MarkRead = markRead
  	if params.Forward && !markRead && conv != nil && !ptr.Val(conv.MarkedAsUnread) {
 -		resp.ReadUpTo = historySyncReadUpTo(resp.Messages, int(ptr.Val(conv.UnreadCount)))
@@ -33,7 +33,7 @@ they are unread.
  	if unreadCount <= 0 {
  		return time.Time{}
  	}
-@@ -702,7 +702,13 @@ func historySyncReadUpTo(messages []*bridgev2.Backfill
+@@ -834,7 +834,13 @@ func historySyncReadUpTo(messages []*bridgev2.BackfillMessage, unreadCount int)
  			return messages[i].Timestamp.Add(-time.Nanosecond)
  		}
  	}

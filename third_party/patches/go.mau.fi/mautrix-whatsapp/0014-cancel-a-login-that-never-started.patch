@@ -27,8 +27,8 @@ links a new account afterwards and shuts down cleanly.
 ---
 --- a/pkg/connector/login.go
 +++ b/pkg/connector/login.go
-@@ -509,6 +509,9 @@
-
+@@ -566,6 +566,9 @@ func (wl *WALogin) waitPasskeyLoginComplete(ctx context.Context) (*bridgev2.Logi
+ 
  func (wl *WALogin) Cancel() {
  	wl.Closed.Store(true)
 +	if wl.Client == nil {

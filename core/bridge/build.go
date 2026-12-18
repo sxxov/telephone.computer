@@ -34,6 +34,7 @@ func BuildConfig() *bridgeconfig.BridgeConfig {
 		DeduplicateMatrixMessages: true,
 		PhoneNumbersInProfile:     true,
 		OnlyBridgeTags:            []event.RoomTag{PinnedTag, ArchiveTag},
+		BridgeMute:                true,
 		Backfill:                  bridgeconfig.BackfillConfig{Enabled: true, MaxInitialMessages: InitialBackfill},
 		// bridgev2 refuses to turn split portals off once a bridge's database has run with them.
 		SplitPortals:    true,

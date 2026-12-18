@@ -18,7 +18,7 @@ that the removed device's identity key is gone while the other portal survives.
 ---
 --- a/pkg/connector/client.go
 +++ b/pkg/connector/client.go
-@@ -432,13 +432,18 @@
+@@ -442,13 +442,18 @@ func (wa *WhatsAppClient) Disconnect() {
  }
  
  func (wa *WhatsAppClient) LogoutRemote(ctx context.Context) {

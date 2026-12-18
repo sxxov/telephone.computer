@@ -1,8 +1,8 @@
 Subject: [PATCH] msgconv/from-whatsapp: include the quoted copy of a reply's target
 
 Upstream: not sent. The pull request below is the owner's to send (O-2), after the mautrix-go pull request it builds
-on (third_party/patches/maunium.net/go/mautrix/0001, which adds `ConvertedMessage.ReplyToQuote`). It applies unchanged
-to v0.2611.0.
+on (third_party/patches/maunium.net/go/mautrix/0001, which adds `ConvertedMessage.ReplyToQuote`). It applies to
+v0.2612.0.
 
 A WhatsApp reply carries a copy of the message it replies to (`ContextInfo.QuotedMessage`, with `Participant` as its
 sender), and the official apps draw the quote from that copy, so the quote shows even when the phone never had the
@@ -20,7 +20,7 @@ bridged or not, since the converter cannot know; a client uses it only when it c
 ---
 --- a/pkg/msgconv/from-whatsapp.go
 +++ b/pkg/msgconv/from-whatsapp.go
-@@ -32,6 +32,7 @@
+@@ -33,6 +33,7 @@ import (
  	"go.mau.fi/whatsmeow/proto/waE2E"
  	"go.mau.fi/whatsmeow/store"
  	"go.mau.fi/whatsmeow/types"
@@ -28,15 +28,15 @@ bridged or not, since the converter cannot know; a client uses it only when it c
  	_ "golang.org/x/image/webp"
  	"maunium.net/go/mautrix/bridgev2"
  	"maunium.net/go/mautrix/bridgev2/networkid"
-@@ -292,6 +293,7 @@
+@@ -341,6 +342,7 @@ func (mc *MessageConverter) ToMatrix(
  			cm.ReplyToUser = waid.MakeUserID(lid)
  		}
  		// TODO set reply to room
 +		cm.ReplyToQuote = mc.convertQuotedMessage(ctx, contextInfo.GetQuotedMessage())
  	}
- 	if contextInfo.GetIsForwarded() {
- 		hasCaption := part.Content.FileName != "" && part.Content.FileName != part.Content.Body
-@@ -324,6 +326,74 @@
+ 	if contextInfo.GetIsForwarded() && part.Content.MSC4553Forwarded == nil {
+ 		part.Content = part.ToForward().WrapInContent()
+@@ -360,6 +362,74 @@ func (mc *MessageConverter) ToMatrix(
  	return cm
  }
  

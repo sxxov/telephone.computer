@@ -1,6 +1,6 @@
 Subject: [PATCH] connector: fetch the web version number through the bridge's HTTP client settings
 
-Upstream: not sent. The pull request below is the owner's to send (O-2). It applies unchanged to v0.2611.0.
+Upstream: not sent. The pull request below is the owner's to send (O-2). It applies to v0.2612.0.
 
 The first connect fetches web.whatsapp.com's version number over an `http.Client` of its own, with a plain
 `net.Dialer`, so it skips the bridge's HTTP client settings that #1016 gave whatsmeow's clients. Where the bridge's
@@ -14,7 +14,7 @@ Like before, the fetch uses no proxy unless the settings name one.
 ---
 --- a/pkg/connector/connector.go
 +++ b/pkg/connector/connector.go
-@@ -20,8 +20,6 @@
+@@ -20,8 +20,6 @@ import (
  	"context"
  	"encoding/hex"
  	"fmt"
@@ -23,7 +23,7 @@ Like before, the fetch uses no proxy unless the settings name one.
  	"strings"
  	"sync"
  	"sync/atomic"
-@@ -204,15 +202,11 @@
+@@ -214,15 +212,11 @@ func (wa *WhatsAppConnector) onFirstBackgroundConnect() {
  func (wa *WhatsAppConnector) onFirstClientConnect() {
  	wa.Bridge.Log.Debug().Msg("Fetching latest WhatsApp web version number")
  	ctx := wa.Bridge.BackgroundCtx

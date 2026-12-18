@@ -72,6 +72,7 @@ var (
 	_ bridgev2.MaxFileSizeingNetwork   = (*WhatsAppConnector)(nil)
 	_ bridgev2.StoppableNetwork        = (*WhatsAppConnector)(nil)
 	_ bridgev2.NetworkResettingNetwork = (*WhatsAppConnector)(nil)
+	_ bridgev2.ProxyingNetwork         = (*WhatsAppConnector)(nil)
 )
 
 func (wa *WhatsAppConnector) SetMaxFileSize(maxSize int64) {
@@ -91,6 +92,7 @@ func (wa *WhatsAppConnector) GetName() bridgev2.BridgeName {
 }
 
 func (wa *WhatsAppConnector) Init(bridge *bridgev2.Bridge) {
+	initCapsOnce.Do(initCaps)
 	wa.Bridge = bridge
 	wa.MsgConv = msgconv.New(bridge)
 	wa.MsgConv.AnimatedStickerConfig = wa.Config.AnimatedSticker
@@ -147,7 +149,7 @@ func (wa *WhatsAppConnector) Start(ctx context.Context) error {
 	if err != nil {
 		return bridgev2.DBUpgradeError{Err: err, Section: "whatsmeow"}
 	}
-	if !wa.Bridge.Background {
+	if !wa.Bridge.Background && wa.Bridge.DB.Dialect == dbutil.Postgres {
 		err = wa.DeviceStore.LIDMap.FillCache(ctx)
 		if err != nil {
 			return fmt.Errorf("failed to fill LID cache: %w", err)

@@ -23,6 +23,7 @@ import (
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/canon"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -188,7 +189,7 @@ func (i *intent) MarkUnread(ctx context.Context, room id.RoomID, unread bool) er
 
 // errNoMedia fails a media call: media reaches the apps from the network on demand, through content URIs this
 // side mints for bridgev2's direct media, and is never uploaded here. The one media this side serves is a file the
-// user sends from this device (intent.DownloadMedia).
+// user sends from this device (intent.DownloadMedia and intent.DownloadMediaToFile).
 var errNoMedia = fmt.Errorf("media is fetched from the network on demand: %w", errors.ErrUnsupported)
 
 // DownloadMedia reads a file the user sends from this device, which the outbox's message event names (formatFileURI),
@@ -212,10 +213,57 @@ func (i *intent) DownloadMedia(_ context.Context, uri id.ContentURIString, _ *ev
 	return data, nil
 }
 
-func (i *intent) DownloadMediaToFile(context.Context, id.ContentURIString, *event.EncryptedFileInfo, bool,
-	func(*os.File) error,
+// DownloadMediaToFile hands the network's connector a file the user sends from this device, as DownloadMedia reads it,
+// open at its start. A connector that may rewrite the file (writable) gets a copy of its own: WhatsApp's converts a
+// photo in place and encrypts its upload over it, and the staged file stays as it was for the user's Retry. The
+// connector's error comes back as bridgev2's CallbackError, which it unwraps to tell a file too large from a failed
+// upload; the core's own errors can quote the file's name, so they are sensitive.Errs.
+func (i *intent) DownloadMediaToFile(ctx context.Context, uri id.ContentURIString, _ *event.EncryptedFileInfo,
+	writable bool, read func(*os.File) error,
 ) error {
-	return errNoMedia
+	name, ok := parseFileURI(uri)
+	if !ok {
+		return errNoMedia
+	}
+	file, err := openStaged(i.c.media, name)
+	if err != nil {
+		return sensitive.WrapErr(err)
+	}
+	release := file.Close
+	if writable {
+		file, release, err = copyStaged(i.c.media, file)
+		if err != nil {
+			return sensitive.WrapErr(err)
+		}
+	}
+	err = read(file)
+	if released := release(); released != nil {
+		// The connector is done with the file; a copy left behind goes as the core next starts (SweepStaged).
+		i.c.log.ErrorContext(ctx, "a sent file's copy was not deleted", logging.Attr.LogErrClass(released))
+	}
+	if err != nil {
+		return bridgev2.CallbackError{Type: "read", Wrapped: err}
+	}
+	return nil
+}
+
+// copyStaged copies the open staged file staged, which it closes, into a new file in the media directory, where a death
+// leaves it to SweepStaged, and returns the copy open for reading and writing at its start, with the function that
+// closes and deletes it.
+func copyStaged(media string, staged *os.File) (*os.File, func() error, error) {
+	file, err := os.CreateTemp(media, "copy-")
+	if err != nil {
+		return nil, nil, errors.Join(err, staged.Close())
+	}
+	release := func() error { return errors.Join(file.Close(), os.Remove(file.Name())) }
+	_, err = io.Copy(file, staged)
+	if err = errors.Join(err, staged.Close()); err == nil {
+		_, err = file.Seek(0, io.SeekStart)
+	}
+	if err != nil {
+		return nil, nil, errors.Join(err, release())
+	}
+	return file, release, nil
 }
 
 func (i *intent) UploadMedia(context.Context, id.RoomID, []byte, string, string) (id.ContentURIString,

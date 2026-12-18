@@ -44,7 +44,7 @@ func (s *Service) LinkFlows(_ context.Context, _ *corev1.LinkFlowsRequest) (*cor
 	var flows []*corev1.LinkFlow
 	for _, flow := range br.Network.GetLoginFlows() {
 		flows = append(flows, &corev1.LinkFlow{Key: formatFlowKey(name.NetworkID, flow.ID), NetworkName: name.DisplayName,
-			Name: flow.Name, Detail: flow.Description})
+			Name: flow.Name.String(), Detail: flow.Description.String()})
 	}
 	return &corev1.LinkFlowsResponse{Flows: flows}, nil
 }
@@ -152,7 +152,7 @@ func checkStepValues(step *bridgev2.LoginStep, given map[string]string) (map[str
 		field.FillDefaultValidate()
 		value, err := field.Validate(given[field.ID])
 		if err != nil {
-			return nil, field.Name + ": " + err.Error()
+			return nil, field.Name.String() + ": " + err.Error()
 		}
 		values[field.ID] = value
 	}

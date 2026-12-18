@@ -25,8 +25,8 @@ import (
 // errNotStaged is a file the outbox refuses to send: not one regular file in its media directory.
 var errNotStaged = errors.New("not a regular file in the outbox's media directory")
 
-// StagedLimit is the largest file the outbox stages. DownloadMedia reads a staged file whole and the network's
-// upload copies it, so the limit bounds the memory a send takes; it is under every network's own limit, which bridgev2
+// StagedLimit is the largest file the outbox stages. A connector can read a staged file whole (DownloadMedia) and its
+// upload copy it, so the limit bounds the memory a send takes; it is under every network's own limit, which bridgev2
 // checks as the file goes.
 const StagedLimit = 100 << 20
 

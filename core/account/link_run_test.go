@@ -10,6 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"go.mau.fi/util/l10n"
 	"maunium.net/go/mautrix/bridgev2"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
@@ -203,7 +204,7 @@ func TestEachStepShowsAsTheRunsRowAndSaysWhatTheRunDoesNext(t *testing.T) {
 		DisplayAndWaitParams: &bridgev2.LoginDisplayAndWaitParams{Type: bridgev2.LoginDisplayTypeQR, Data: "qr-1"}}
 	input := &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeUserInput, StepID: "phone",
 		UserInputParams: &bridgev2.LoginUserInputParams{Fields: []bridgev2.LoginInputDataField{
-			{Type: bridgev2.LoginInputFieldTypePhoneNumber, ID: "phone_number", Name: "Phone number"}}}}
+			{Type: bridgev2.LoginInputFieldTypePhoneNumber, ID: "phone_number", Name: l10n.Unlocalized("Phone number")}}}}
 	cookies := &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeCookies, StepID: "cookies",
 		CookiesParams: &bridgev2.LoginCookiesParams{URL: "https://example.com/sign-in",
 			Fields: []bridgev2.LoginCookieField{{ID: "session"}}}}

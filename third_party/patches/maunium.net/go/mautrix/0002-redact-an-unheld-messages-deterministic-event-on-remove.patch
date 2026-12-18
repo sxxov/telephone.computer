@@ -22,7 +22,7 @@ other than the first.
 ---
 --- a/bridgev2/portal.go
 +++ b/bridgev2/portal.go
-@@ -3740,8 +3740,18 @@ func (portal *Portal) handleRemoteMessageRemove(ctx context.Context, source *Use
+@@ -4144,8 +4144,18 @@ func (portal *Portal) handleRemoteMessageRemove(ctx context.Context, source *Use
  		log.Err(err).Msg("Failed to get target message for removal")
  		return EventHandlingResultFailed.WithError(err)
  	} else if len(targetParts) == 0 {

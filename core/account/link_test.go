@@ -17,6 +17,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"go.mau.fi/util/l10n"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
@@ -53,8 +54,8 @@ func startLinking(t *testing.T, log io.Writer, process func() bridgev2.LoginProc
 	if err != nil {
 		t.Fatal(err)
 	}
-	testnet := &network.Connector{ID: "testnet", Flows: []bridgev2.LoginFlow{{ID: "code", Name: "Pairing code",
-		Description: "Type a code into the app"}}, Link: func(string) bridgev2.LoginProcess { return process() },
+	testnet := &network.Connector{ID: "testnet", Flows: []bridgev2.LoginFlow{{ID: "code", Name: l10n.Unlocalized("Pairing code"),
+		Description: l10n.Unlocalized("Type a code into the app")}}, Link: func(string) bridgev2.LoginProcess { return process() },
 		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &remote{} }}
 	db := network.Database.Open(t)
 	built, err := bridge.Build(db, bridge.New(s, t.TempDir(), logging.New(io.Discard)), testnet,
@@ -278,10 +279,10 @@ func TestALinkAsksForInputAndChecksItFirst(t *testing.T) {
 		key := startLink(t, c)
 		o := observeLink(c, key)
 		s.expectCall(t, "start", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeUserInput, StepID: "phone",
-			Instructions: "Your number", UserInputParams: &bridgev2.LoginUserInputParams{Fields: []bridgev2.LoginInputDataField{
-				{Type: bridgev2.LoginInputFieldTypePhoneNumber, ID: "phone_number", Name: "Phone number"},
-				{Type: bridgev2.LoginInputFieldTypeSelect, ID: "region", Name: "Region", Optional: true,
-					Options: []string{"Asia", "Europe"}},
+			Instructions: l10n.Unlocalized("Your number"), UserInputParams: &bridgev2.LoginUserInputParams{Fields: []bridgev2.LoginInputDataField{
+				{Type: bridgev2.LoginInputFieldTypePhoneNumber, ID: "phone_number", Name: l10n.Unlocalized("Phone number")},
+				{Type: bridgev2.LoginInputFieldTypeSelect, ID: "region", Name: l10n.Unlocalized("Region"), Optional: true,
+					Options: []bridgev2.LoginInputOption{{Value: "Asia"}, {Value: "Europe"}}},
 			}}}, nil)
 		asked := o.readShown(t)
 		fields := asked.GetKind().GetUserInput().GetFields()
@@ -330,7 +331,7 @@ func TestALinkShowsEachCodeUntilItLinks(t *testing.T) {
 			t.Fatalf("the screen had %d updates before the first step; want none", o.countUpdates())
 		}
 		s.expectCall(t, "start", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeDisplayAndWait, StepID: "code",
-			Instructions: "Type the code", DisplayAndWaitParams: &bridgev2.LoginDisplayAndWaitParams{
+			Instructions: l10n.Unlocalized("Type the code"), DisplayAndWaitParams: &bridgev2.LoginDisplayAndWaitParams{
 				Type: bridgev2.LoginDisplayTypeCode, Data: "ABCD-1234"}}, nil)
 		first := o.readShown(t)
 		if shows := first.GetKind().GetDisplayAndWait(); shows.GetDisplay() != corev1.LinkDisplay_LINK_DISPLAY_CODE ||
@@ -674,7 +675,7 @@ func TestALinksSecretsReachNeitherTheLogNorAnError(t *testing.T) {
 		o := observeLink(c, key)
 		s.expectCall(t, "start", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeUserInput, StepID: "password",
 			UserInputParams: &bridgev2.LoginUserInputParams{Fields: []bridgev2.LoginInputDataField{
-				{Type: bridgev2.LoginInputFieldTypePassword, ID: "password", Name: "Password"}}}}, nil)
+				{Type: bridgev2.LoginInputFieldTypePassword, ID: "password", Name: l10n.Unlocalized("Password")}}}}, nil)
 		if !submitLinkStep(t, c, key, o.readShown(t).Key, map[string]string{"password": sink.Sentinel}) {
 			t.Fatal("the password was refused")
 		}

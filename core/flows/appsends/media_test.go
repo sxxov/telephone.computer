@@ -76,9 +76,10 @@ func writeSentFile(t *testing.T, dir string, message *waE2E.Message) *corev1.Sen
 }
 
 // uploadFields are a media message's fields that its upload draws, or its file's bytes make, which no recording keeps:
-// where WhatsApp keeps the file, the key that encrypts it, the hashes of its bytes, and its thumbnail.
+// where WhatsApp keeps the file, the key that encrypts it, the hashes of its bytes, a video's streaming sidecar (the
+// MACs of its encrypted chunks), and its thumbnail.
 var uploadFields = []protoreflect.Name{"URL", "directPath", "mediaKey", "mediaKeyTimestamp", "fileSHA256",
-	"fileEncSHA256", "JPEGThumbnail"}
+	"fileEncSHA256", "streamingSidecar", "JPEGThumbnail"}
 
 // clearUpload clears the uploadFields of message's media, and reports whether it had a thumbnail.
 func clearUpload(message *waE2E.Message) (thumbnail bool) {

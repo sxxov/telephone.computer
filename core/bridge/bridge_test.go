@@ -315,8 +315,9 @@ func makeEventMeta(key networkid.PortalKey, t bridgev2.RemoteEventType, sender b
 	return simplevent.EventMeta{Type: t, PortalKey: key, Sender: sender, Timestamp: deriveEventTime(n), CreatePortal: true}
 }
 
-// A loop of bridgev2's that begins only once its bridge has stopped ends at once (mautrix-go's carried patch 0006), so
-// a bridge the lifecycle stops right after Open, before the loops Open began are running, leaves none running.
+// A loop of bridgev2's that begins only once its bridge has stopped ends at once (each runs on the context and stop
+// event Stop ends, since mautrix-go v0.34.0), so a bridge the lifecycle stops right after Open, before the loops Open
+// began are running, leaves none running.
 func TestALoopBegunAfterItsBridgeStoppedEndsAtOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

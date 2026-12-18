@@ -13,8 +13,8 @@ This sets it on a disappearing message's redaction. A view-limited message's red
 ---
 --- a/bridgev2/viewlimited.go
 +++ b/bridgev2/viewlimited.go
-@@ -81,7 +81,11 @@
-
+@@ -81,7 +81,11 @@ func (br *Bridge) sendViewLimitedUpdate(ctx context.Context, roomID id.RoomID, e
+ 
  func (br *Bridge) sendDisappearRedaction(ctx context.Context, roomID id.RoomID, eventID id.EventID, viewLimited bool) (*mautrix.RespSendEvent, error) {
  	content := &event.Content{
 -		Parsed: &event.RedactionEventContent{Redacts: eventID, Reason: "Message disappeared"},

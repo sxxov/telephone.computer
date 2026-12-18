@@ -214,7 +214,7 @@ func (r *linkRun) advanceStep(step *bridgev2.LoginStep, err error) runNext {
 			return completed
 		}
 		r.n++
-		r.showRow(&corev1.LinkStep{Key: step.StepID + "#" + strconv.Itoa(r.n), Instructions: step.Instructions,
+		r.showRow(&corev1.LinkStep{Key: step.StepID + "#" + strconv.Itoa(r.n), Instructions: step.Instructions.String(),
 			Kind: &corev1.LinkStepKind{Kind: &corev1.LinkStepKind_Complete_{Complete: &corev1.LinkStepKind_Complete{
 				AccountKey: canon.FormatAccountKey(r.network, string(step.CompleteParams.UserLoginID))}}}}, nil)
 		r.over = true
@@ -242,7 +242,7 @@ func (r *linkRun) advanceStep(step *bridgev2.LoginStep, err error) runNext {
 		return failed
 	}
 	r.n++
-	row := &corev1.LinkStep{Key: step.StepID + "#" + strconv.Itoa(r.n), Instructions: step.Instructions}
+	row := &corev1.LinkStep{Key: step.StepID + "#" + strconv.Itoa(r.n), Instructions: step.Instructions.String()}
 	switch _, displays := r.process.(bridgev2.LoginProcessDisplayAndWait); {
 	case step.Type == bridgev2.LoginStepTypeWebAuthn:
 		r.fail(failedPasskey)
@@ -344,9 +344,9 @@ func convertLinkFields(in []bridgev2.LoginInputDataField) []*corev1.LinkField {
 		}
 		var options []*corev1.LinkOption
 		for _, option := range field.Options {
-			options = append(options, &corev1.LinkOption{Value: option})
+			options = append(options, &corev1.LinkOption{Value: option.Value})
 		}
-		out = append(out, &corev1.LinkField{Id: field.ID, Type: kind, Name: field.Name, Detail: field.Description,
+		out = append(out, &corev1.LinkField{Id: field.ID, Type: kind, Name: field.Name.String(), Detail: field.Description.String(),
 			Pattern: field.Pattern, Optional: field.Optional, Options: options})
 	}
 	return out

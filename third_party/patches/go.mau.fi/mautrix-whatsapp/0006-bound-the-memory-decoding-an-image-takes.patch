@@ -1,8 +1,8 @@
 Subject: [PATCH] msgconv: bound the memory decoding an image takes, from its header
 
-Upstream: not sent. The pull request below is the owner's to send (O-2). It applies unchanged to v0.2611.0; its
-urlpreview.go hunk also applies to main at 3f09466, and its thumbnail.go and from-matrix.go hunks are checked against
-v0.2611.0 alone.
+Upstream: not sent. The pull request below is the owner's to send (O-2). It applies to v0.2612.0, whose send side
+decodes every image through `decodeImage`, from a file (3e81c22), and refuses a side over 12000 pixels, which still
+lets a 12000x12000 image take 549 MiB.
 
 Go's image decoders allocate the pixel buffer an image's header declares before they read a pixel: a 75-byte PNG
 that declares 8192x8192 takes 256 MiB, and a larger declaration runs the process out of memory. That is cheap for any
@@ -13,11 +13,12 @@ size by decoding the whole thumbnail, then keeps only its bounds. It now reads t
 which parses only the header, as `wa-location.go` already does for a location's thumbnail. The preview's width and
 height are the same for every image that decodes, and come from the header alone for one that does not.
 
-The send side decodes the whole image in three places: `createThumbnailAndGetSize`, for the JPEG thumbnail of an
-image message the user sends and of a link preview's image (`urlpreview.go`); `convertToJPEG`, for a PNG or WebP
-image message; and `convertToWebP`, for a sticker, which it also pads to a square. The image can be a file a contact
-sent the user, forwarded. Each now reads the header first (`checkDecodeSize`) and decodes no image whose decoding
-would take more than 24 MiB, with the padded square and the encoder's copy of it for a sticker. An image of more
+The send side decodes the whole image in `decodeImage`, for three callers: `createThumbnailAndGetSize`, for the JPEG
+thumbnail of an image message the user sends and of a link preview's image (`urlpreview.go`); `convertToJPEG`, for a
+PNG or WebP image message; and `convertToWebP`, for a sticker, which it also pads to a square. The image can be a file
+a contact sent the user, forwarded. `decodeImage` now reads the header first (`checkDecodeSize`, which reads it from
+the file in order and seeks back) and decodes no image whose decoding would take more than 24 MiB, with the padded
+square and the encoder's copy of it for a sticker (the caller's canvas), as `bridgev2.ErrMediaTooLarge`. An image of more
 pixels than that, or a longer side, is refused before any count, which could overflow. The bytes come from the header
 and the decoder: a byte per sample of a JPEG, as the frame header the decoder reads gives them by its sampling
 factors (the markers are read as image/jpeg reads them, extraneous data included), and four more per sample for a
@@ -28,39 +29,42 @@ header bounds: 440 KB can hold 2599 groups of the largest trees, about 200 MiB (
 from decoding the transforms, so the bound is the most the image's tiles and the chunk's bytes allow, each group of
 the largest trees: a lossless WebP of more than about 1 KB and 86x86 pixels converts no more. A thumbnail it refuses
 is left out, as one of an image that does not decode is; a conversion it refuses fails the message as a failed
-conversion does. A 12 MP
-camera photo, a baseline 4:2:0 JPEG, takes 17 MiB and keeps its thumbnail. A non-image still fails with
+conversion does. A 12 MP camera photo, a baseline 4:2:0 JPEG, takes 17 MiB and keeps its thumbnail. A non-image still fails with
 `image.ErrFormat`, which the callers already ignore for non-image files.
 ---
---- a/pkg/msgconv/urlpreview.go
-+++ b/pkg/msgconv/urlpreview.go
-@@ -63,10 +63,9 @@ func (mc *MessageConverter) convertURLPreviewToBeeper(ctx context.Context, msg *
- 		output.ImageHeight = event.IntOrString(msg.GetThumbnailHeight())
- 		output.ImageWidth = event.IntOrString(msg.GetThumbnailWidth())
- 		if output.ImageHeight == 0 || output.ImageWidth == 0 {
--			src, _, err := image.Decode(bytes.NewReader(thumbnailData))
-+			cfg, _, err := image.DecodeConfig(bytes.NewReader(thumbnailData))
- 			if err == nil {
--				imageBounds := src.Bounds()
--				output.ImageWidth, output.ImageHeight = event.IntOrString(imageBounds.Max.X), event.IntOrString(imageBounds.Max.Y)
-+				output.ImageWidth, output.ImageHeight = event.IntOrString(cfg.Width), event.IntOrString(cfg.Height)
- 			}
- 		}
- 		output.ImageSize = event.IntOrString(len(thumbnailData))
 --- a/pkg/msgconv/from-matrix.go
 +++ b/pkg/msgconv/from-matrix.go
-@@ -469,6 +469,9 @@
+@@ -568,8 +568,8 @@ func seekToStart(reader io.Reader) error {
+ 	return nil
  }
  
- func (mc *MessageConverter) convertToJPEG(webpImage []byte) ([]byte, error) {
-+	if err := checkDecodeSize(webpImage, noCanvas); err != nil {
-+		return nil, fmt.Errorf("failed to decode webp image: %w", err)
-+	}
- 	decoded, _, err := image.Decode(bytes.NewReader(webpImage))
+-func decodeImage(file io.Reader) (image.Image, error) {
+-	cfg, _, err := image.DecodeConfig(file)
++func decodeImage(file io.Reader, canvas func(image.Config) int64) (image.Image, error) {
++	cfg, format, err := image.DecodeConfig(file)
+ 	seekErr := seekToStart(file)
  	if err != nil {
- 		return nil, fmt.Errorf("failed to decode webp image: %w", err)
-@@ -482,7 +485,17 @@
- 	return jpgBuffer.Bytes(), nil
+ 		return nil, fmt.Errorf("failed to decode image config: %w", err)
+@@ -577,6 +577,8 @@ func decodeImage(file io.Reader) (image.Image, error) {
+ 		return nil, fmt.Errorf("%w: image is too large for re-encoding", bridgev2.ErrMediaTooLarge)
+ 	} else if seekErr != nil {
+ 		return nil, fmt.Errorf("failed to seek file after reading image config: %w", seekErr)
++	} else if err = checkDecodeSize(file, cfg, format, canvas); err != nil {
++		return nil, fmt.Errorf("%w: %w", bridgev2.ErrMediaTooLarge, err)
+ 	}
+ 	decodedImg, _, err := image.Decode(file)
+ 	if err != nil {
+@@ -590,7 +592,7 @@ func decodeImage(file io.Reader) (image.Image, error) {
+ }
+ 
+ func convertToJPEG(file *os.File) error {
+-	decoded, err := decodeImage(file)
++	decoded, err := decodeImage(file, noCanvas)
+ 	if err != nil {
+ 		return err
+ 	}
+@@ -609,8 +611,15 @@ func convertToJPEG(file *os.File) error {
+ 	return nil
  }
  
 +// webpCanvas is the bytes convertToWebP allocates beside the decoded image: the square it pads the image to, which
@@ -70,17 +74,19 @@ camera photo, a baseline 4:2:0 JPEG, takes 17 MiB and keeps its thumbnail. A non
 +	return side * side * 6
 +}
 +
- func (mc *MessageConverter) convertToWebP(img []byte) ([]byte, int, error) {
-+	if err := checkDecodeSize(img, webpCanvas); err != nil {
-+		return img, 0, fmt.Errorf("failed to decode image: %w", err)
-+	}
- 	decodedImg, _, err := image.Decode(bytes.NewReader(img))
+ func convertToWebP(file *os.File) (int, error) {
+-	decodedImg, err := decodeImage(file)
++	decodedImg, err := decodeImage(file, webpCanvas)
  	if err != nil {
- 		return img, 0, fmt.Errorf("failed to decode image: %w", err)
+ 		return 0, err
+ 	}
 --- a/pkg/msgconv/thumbnail.go
 +++ b/pkg/msgconv/thumbnail.go
-@@ -19,8 +19,10 @@
+@@ -17,10 +17,13 @@
+ package msgconv
+ 
  import (
++	"bufio"
  	"bytes"
  	"context"
 +	"encoding/binary"
@@ -89,8 +95,8 @@ camera photo, a baseline 4:2:0 JPEG, takes 17 MiB and keeps its thumbnail. A non
 +	"image/color"
  	"image/jpeg"
  	"image/png"
- 
-@@ -33,7 +35,185 @@
+ 	"io"
+@@ -37,8 +40,202 @@ import (
  const thumbnailMaxSize = 72
  const thumbnailMinSize = 24
  
@@ -99,20 +105,20 @@ camera photo, a baseline 4:2:0 JPEG, takes 17 MiB and keeps its thumbnail. A non
 +// 24 MiB is about the least a phone gives the bridge, as in an iOS notification extension.
 +const maxDecodeBytes = 24 << 20
 +
-+// checkDecodeSize reads source's header and refuses an image whose decoding would take more than maxDecodeBytes
-+// with canvas more bytes, which the caller allocates beside the decoded image.
-+func checkDecodeSize(source []byte, canvas func(image.Config) int64) error {
-+	cfg, format, err := image.DecodeConfig(bytes.NewReader(source))
-+	if err != nil {
-+		return err
-+	}
++// checkDecodeSize reads the header of source, whose config is cfg, and refuses an image whose decoding would take more
++// than maxDecodeBytes with canvas more bytes, which the caller allocates beside the decoded image. It leaves source
++// at its start.
++func checkDecodeSize(source io.Reader, cfg image.Config, format string, canvas func(image.Config) int64) error {
 +	tooLarge := fmt.Errorf("image is too large to decode (%dx%d %s)", cfg.Width, cfg.Height, format)
 +	// A decoder takes at least a byte a pixel, so an image of more pixels, or of a longer side, is refused before its
 +	// bytes are counted, which could overflow.
 +	if int64(cfg.Width)*int64(cfg.Height) > maxDecodeBytes || max(cfg.Width, cfg.Height) > maxDecodeBytes {
 +		return tooLarge
 +	}
-+	size, ok := decodeSize(source, cfg, format)
++	size, ok := decodeSize(bufio.NewReader(source), cfg, format)
++	if err := seekToStart(source); err != nil {
++		return fmt.Errorf("failed to seek file after reading image header: %w", err)
++	}
 +	if !ok || size+canvas(cfg) > maxDecodeBytes {
 +		return tooLarge
 +	}
@@ -122,9 +128,9 @@ camera photo, a baseline 4:2:0 JPEG, takes 17 MiB and keeps its thumbnail. A non
 +// noCanvas is the canvas of a caller that allocates nothing of the image's size beside it.
 +func noCanvas(image.Config) int64 { return 0 }
 +
-+// decodeSize is about the bytes Go's decoder of format allocates to decode source, whose header declares cfg, or false
-+// if source's header cannot be read for it.
-+func decodeSize(source []byte, cfg image.Config, format string) (int64, bool) {
++// decodeSize is about the bytes Go's decoder of format allocates to decode source, from its start, whose header
++// declares cfg, or false if source's header cannot be read for it.
++func decodeSize(source *bufio.Reader, cfg image.Config, format string) (int64, bool) {
 +	pixels := int64(cfg.Width) * int64(cfg.Height)
 +	switch format {
 +	case "jpeg":
@@ -132,7 +138,7 @@ camera photo, a baseline 4:2:0 JPEG, takes 17 MiB and keeps its thumbnail. A non
 +	case "png":
 +		size := pixels * bytesPerPixel(cfg.ColorModel)
 +		// An interlaced (Adam7) image decodes each pass into an image of its own before it merges them.
-+		if len(source) > 28 && source[28] == 1 {
++		if header, _ := source.Peek(29); len(header) == 29 && header[28] == 1 {
 +			size *= 2
 +		}
 +		return size, true
@@ -161,17 +167,25 @@ camera photo, a baseline 4:2:0 JPEG, takes 17 MiB and keeps its thumbnail. A non
 +
 +// webpDecodeSize is the bytes x/image/webp allocates to decode source, of cfg and pixels, by the chunks it holds: its
 +// frame's, whose header an extended file's (VP8X) stands in for in the image's config, and its alpha's.
-+func webpDecodeSize(source []byte, cfg image.Config, pixels int64) int64 {
++func webpDecodeSize(source *bufio.Reader, cfg image.Config, pixels int64) int64 {
 +	lossless, alpha := int64(-1), int64(-1)
-+	for i := int64(12); i+8 <= int64(len(source)); {
-+		n := int64(binary.LittleEndian.Uint32(source[i+4:]))
-+		switch string(source[i : i+4]) {
-+		case "VP8L":
-+			lossless = n
-+		case "ALPH":
-+			alpha = n
++	if _, err := source.Discard(12); err == nil {
++		var header [8]byte
++		for {
++			if _, err := io.ReadFull(source, header[:]); err != nil {
++				break
++			}
++			n := int64(binary.LittleEndian.Uint32(header[4:]))
++			switch string(header[:4]) {
++			case "VP8L":
++				lossless = n
++			case "ALPH":
++				alpha = n
++			}
++			if _, err := source.Discard(int(n + n&1)); err != nil {
++				break
++			}
 +		}
-+		i += 8 + n + n&1
 +	}
 +	switch {
 +	case lossless >= 0:
@@ -209,40 +223,52 @@ camera photo, a baseline 4:2:0 JPEG, takes 17 MiB and keeps its thumbnail. A non
 +// each of its components' samples, as the components' sampling factors give them in whole blocks, four more for each
 +// that a progressive image keeps as coefficients between its scans, and four a pixel for an RGB or CMYK image, which
 +// it converts. It reads the markers as the decoder does, and is false if it finds no frame header before a scan.
-+func jpegDecodeSize(source []byte, cfg image.Config, pixels int64) (int64, bool) {
-+	for i := 2; i+1 < len(source); {
++func jpegDecodeSize(source *bufio.Reader, cfg image.Config, pixels int64) (int64, bool) {
++	if _, err := source.Discard(2); err != nil {
++		return 0, false
++	}
++	for {
 +		// The decoder skips any byte but 0xff before a marker, and "\xff\x00", as extraneous data, and any number of
 +		// 0xff fill bytes before a marker's code.
-+		if source[i] != 0xff {
-+			i++
-+			continue
-+		} else if source[i+1] == 0x00 {
-+			i += 2
-+			continue
-+		}
-+		j := i + 1
-+		for j < len(source) && source[j] == 0xff {
-+			j++
-+		}
-+		if j+2 >= len(source) {
++		b, err := source.ReadByte()
++		if err != nil {
 +			return 0, false
++		} else if b != 0xff {
++			continue
 +		}
-+		marker := source[j]
++		marker, err := source.ReadByte()
++		if err != nil {
++			return 0, false
++		} else if marker == 0x00 {
++			continue
++		}
++		for marker == 0xff {
++			if marker, err = source.ReadByte(); err != nil {
++				return 0, false
++			}
++		}
 +		switch {
 +		case marker == 0xd9 || marker == 0xda: // the image's end, or a scan, before any frame header
 +			return 0, false
 +		case marker >= 0xd0 && marker <= 0xd7: // a restart marker, which has no segment
-+			i = j + 1
 +			continue
 +		}
-+		n := int(binary.BigEndian.Uint16(source[j+1:]))
++		var length [2]byte
++		if _, err := io.ReadFull(source, length[:]); err != nil {
++			return 0, false
++		}
++		n := int(binary.BigEndian.Uint16(length[:]))
 +		if n < 2 {
 +			return 0, false
 +		} else if marker != 0xc0 && marker != 0xc1 && marker != 0xc2 {
-+			i = j + 1 + n
++			if _, err := source.Discard(n - 2); err != nil {
++				return 0, false
++			}
 +			continue
 +		}
-+		frame := source[j+3 : min(len(source), j+1+n)]
++		frame := make([]byte, n-2)
++		read, _ := io.ReadFull(source, frame)
++		frame = frame[:read]
 +		if len(frame) < 6 || len(frame) < 6+3*int(frame[5]) {
 +			return 0, false
 +		}
@@ -266,13 +292,26 @@ camera photo, a baseline 4:2:0 JPEG, takes 17 MiB and keeps its thumbnail. A non
 +		}
 +		return size, true
 +	}
-+	return 0, false
 +}
 +
- func createThumbnailAndGetSize(source []byte, pngThumbnail bool) ([]byte, int, int, error) {
-+	if err := checkDecodeSize(source, noCanvas); err != nil {
-+		return nil, 0, 0, fmt.Errorf("failed to decode thumbnail: %w", err)
-+	}
- 	src, _, err := image.Decode(bytes.NewReader(source))
+ func createThumbnailAndGetSize(source io.Reader, pngThumbnail bool) ([]byte, int, int, error) {
+-	src, err := decodeImage(source)
++	src, err := decodeImage(source, noCanvas)
  	if err != nil {
  		return nil, 0, 0, fmt.Errorf("failed to decode thumbnail: %w", err)
+ 	}
+--- a/pkg/msgconv/urlpreview.go
++++ b/pkg/msgconv/urlpreview.go
+@@ -72,10 +72,9 @@ func (mc *MessageConverter) convertURLPreviewToBeeper(ctx context.Context, msg *
+ 		output.ImageHeight = event.IntOrString(msg.GetThumbnailHeight())
+ 		output.ImageWidth = event.IntOrString(msg.GetThumbnailWidth())
+ 		if output.ImageHeight == 0 || output.ImageWidth == 0 {
+-			src, _, err := image.Decode(bytes.NewReader(thumbnailData))
++			cfg, _, err := image.DecodeConfig(bytes.NewReader(thumbnailData))
+ 			if err == nil {
+-				imageBounds := src.Bounds()
+-				output.ImageWidth, output.ImageHeight = event.IntOrString(imageBounds.Max.X), event.IntOrString(imageBounds.Max.Y)
++				output.ImageWidth, output.ImageHeight = event.IntOrString(cfg.Width), event.IntOrString(cfg.Height)
+ 			}
+ 		}
+ 		output.ImageSize = event.IntOrString(len(thumbnailData))

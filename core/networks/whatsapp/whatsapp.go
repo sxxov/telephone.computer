@@ -8,6 +8,7 @@ package whatsapp
 import (
 	"go.mau.fi/mautrix-whatsapp/pkg/connector"
 	"go.mau.fi/mautrix-whatsapp/pkg/waid"
+	"go.mau.fi/util/l10n"
 	"go.mau.fi/whatsmeow/types"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/networkid"
@@ -77,7 +78,7 @@ const linkDescription = "We only use your number to get your link code from What
 func (w whatsApp) GetLoginFlows() []bridgev2.LoginFlow {
 	for _, flow := range w.WhatsAppConnector.GetLoginFlows() {
 		if flow.ID == connector.LoginFlowIDPhone {
-			return []bridgev2.LoginFlow{{ID: flow.ID, Name: flow.Name, Description: linkDescription}}
+			return []bridgev2.LoginFlow{{ID: flow.ID, Name: flow.Name, Description: l10n.Unlocalized(linkDescription)}}
 		}
 	}
 	return nil

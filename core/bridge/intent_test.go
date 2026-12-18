@@ -6,6 +6,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -30,6 +32,7 @@ import (
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/sensitive"
 )
 
 // makeReadReceipt returns a sender's read of a chat up to a message, on any of their devices.
@@ -1954,4 +1957,73 @@ func readPreview(ctx context.Context, s *store.Store) (*corev1.MessageSummary, e
 		return nil, errors.New("the list holds no one chat with a message")
 	}
 	return summary, nil
+}
+
+// A file the user sends reaches the network's connector as an open file, which a connector that may rewrite it gets as
+// a copy of its own: WhatsApp's converts a photo in place and encrypts its upload over it, and the staged file must
+// stay as it was for the user's Retry. The copy is gone once the connector is done. The connector's own error comes
+// back as bridgev2's CallbackError, which it unwraps to tell a file too large from a failed upload; the core's errors
+// quote nothing of the file, its name included, and media this side does not stage is refused.
+func TestAStagedFileReachesTheConnectorAsAFileOnlyACopyOfWhichItMayRewrite(t *testing.T) {
+	t.Parallel()
+	refused := errors.New("the connector refused the file")
+	for name, tc := range map[string]struct {
+		uri      id.ContentURIString
+		writable bool
+		fail     error
+		check    func(t *testing.T, err error)
+	}{
+		"read":      {uri: formatFileURI("photo.jpg")},
+		"rewritten": {uri: formatFileURI("photo.jpg"), writable: true},
+		"refused by the connector": {uri: formatFileURI("photo.jpg"), writable: true, fail: refused,
+			check: func(t *testing.T, err error) {
+				if callback, ok := errors.AsType[bridgev2.CallbackError](err); !ok || !errors.Is(callback.Wrapped, refused) {
+					t.Errorf("the read failed with %v; want the connector's error as a CallbackError", err)
+				}
+			}},
+		"not staged": {uri: formatFileURI("gone.jpg"), writable: true, check: func(t *testing.T, err error) {
+			if err == nil || err.Error() != sensitive.Redacted {
+				t.Errorf("the read failed with %v; want %q", err, sensitive.Redacted)
+			}
+		}},
+		"the network's": {uri: "mxc://example.com/photo", check: func(t *testing.T, err error) {
+			if !errors.Is(err, errNoMedia) {
+				t.Errorf("the read failed with %v; want %v", err, errNoMedia)
+			}
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			media := t.TempDir()
+			staged := filepath.Join(media, "photo.jpg")
+			if err := os.WriteFile(staged, []byte(sink.Sentinel), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			bot := &intent{c: &Connector{media: media}}
+			var read []byte
+			err := bot.DownloadMediaToFile(t.Context(), tc.uri, nil, tc.writable, func(file *os.File) error {
+				var err error
+				if read, err = io.ReadAll(file); err != nil {
+					return err
+				}
+				if tc.writable {
+					if _, err := file.WriteAt([]byte("ciphertext"), 0); err != nil {
+						return err
+					}
+				}
+				return tc.fail
+			})
+			if tc.check != nil {
+				tc.check(t, err)
+			} else if err != nil || string(read) != sink.Sentinel {
+				t.Errorf("the connector read %q, %v; want the staged file", read, err)
+			}
+			if kept, err := os.ReadFile(staged); err != nil || string(kept) != sink.Sentinel {
+				t.Errorf("the staged file holds %q, %v once read; want it as staged", kept, err)
+			}
+			if left := listStagedFiles(t, media); !slices.Equal(left, []string{"photo.jpg"}) {
+				t.Errorf("the media directory holds %v once read; want the staged file alone", left)
+			}
+		})
+	}
 }

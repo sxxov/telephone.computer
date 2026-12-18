@@ -14,7 +14,7 @@ everyone (a revoke) is unchanged and keeps its placeholder.
 ---
 --- a/pkg/connector/handlewhatsapp.go
 +++ b/pkg/connector/handlewhatsapp.go
-@@ -773,8 +773,9 @@
+@@ -802,8 +802,9 @@ func (wa *WhatsAppClient) handleWADeleteForMe(ctx context.Context, evt *events.D
  			PortalKey: wa.makeWAPortalKey(chatJID),
  			Timestamp: evt.Timestamp,
  		},
@@ -25,4 +25,4 @@ everyone (a revoke) is unchanged and keeps its placeholder.
 +		HidePlaceholder: true,
  	}).Success
  }
-
+ 

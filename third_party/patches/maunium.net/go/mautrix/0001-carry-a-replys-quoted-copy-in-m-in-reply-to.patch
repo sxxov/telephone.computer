@@ -1,7 +1,7 @@
 Subject: [PATCH] bridgev2: carry a reply's copy of the replied-to message in m.in_reply_to
 
-Upstream: not sent. The pull request below is the owner's to send (O-2). It applies to main at 164aa2b6f12f with
-offsets, and is the bridgev2 half of mautrix-whatsapp's patch 0005, which sets the new field.
+Upstream: not sent. The pull request below is the owner's to send (O-2). It applies to v0.34.0,
+and is the bridgev2 half of mautrix-whatsapp's patch 0005, which sets the new field.
 
 Some networks carry a copy of the replied-to message with each reply. WhatsApp does (`ContextInfo.QuotedMessage`), and
 its apps draw the quote from that copy, so the quote shows even when the phone never had the replied-to message. A
@@ -26,7 +26,7 @@ The new key's name is a proposal. On main, crypto/encryptmegolm.go clears `Beepe
 ---
 --- a/bridgev2/networkinterface.go
 +++ b/bridgev2/networkinterface.go
-@@ -103,6 +103,10 @@
+@@ -111,6 +111,10 @@ type ConvertedMessage struct {
  	ReplyToRoom  networkid.PortalKey
  	ReplyToUser  networkid.UserID
  	ReplyToLogin networkid.UserLoginID
@@ -39,7 +39,7 @@ The new key's name is a proposal. On main, crypto/encryptmegolm.go clears `Beepe
  	Parts      []*ConvertedMessagePart
 --- a/bridgev2/portal.go
 +++ b/bridgev2/portal.go
-@@ -2838,7 +2838,8 @@
+@@ -3062,7 +3062,8 @@ func (portal *Portal) getRelationMeta(
  					} else if userLogin != nil {
  						replyTo.SenderMXID = userLogin.UserMXID
  					}
@@ -49,7 +49,7 @@ The new key's name is a proposal. On main, crypto/encryptmegolm.go clears `Beepe
  					ghost, err := portal.Bridge.GetGhostByID(ctx, currentMsg.ReplyToUser)
  					if err != nil {
  						log.Err(err).
-@@ -2875,6 +2876,15 @@
+@@ -3099,6 +3100,15 @@ func (portal *Portal) getRelationMeta(
  	return
  }
  
@@ -65,7 +65,7 @@ The new key's name is a proposal. On main, crypto/encryptmegolm.go clears `Beepe
  func (portal *Portal) applyRelationMeta(ctx context.Context, content *event.MessageEventContent, replyTo, threadRoot, prevThreadEvent *database.Message) {
  	if content.Mentions == nil {
  		content.Mentions = &event.Mentions{}
-@@ -2934,6 +2944,7 @@
+@@ -3313,6 +3323,7 @@ func (portal *Portal) sendConvertedMessage(
  			break
  		}
  		portal.applyRelationMeta(ctx, part.Content, replyTo, threadRoot, prevThreadEvent)
@@ -75,7 +75,7 @@ The new key's name is a proposal. On main, crypto/encryptmegolm.go clears `Beepe
  			ID:               id,
 --- a/bridgev2/portalbackfill.go
 +++ b/bridgev2/portalbackfill.go
-@@ -399,6 +399,7 @@
+@@ -510,6 +510,7 @@ func (portal *Portal) compileBatchMessage(ctx context.Context, source *UserLogin
  	for i, part := range msg.Parts {
  		partIDs = append(partIDs, part.ID)
  		portal.applyRelationMeta(ctx, part.Content, replyTo, threadRoot, prevThreadEvent)
@@ -85,17 +85,25 @@ The new key's name is a proposal. On main, crypto/encryptmegolm.go clears `Beepe
  		dbMessage := &database.Message{
 --- a/event/relations.go
 +++ b/event/relations.go
-@@ -34,10 +34,35 @@
+@@ -8,6 +8,7 @@ package event
+ 
+ import (
+ 	"encoding/json/jsontext"
++	"encoding/json/v2"
+ 
+ 	"go.mau.fi/util/exslices"
+ 	"go.mau.fi/util/ptr"
+@@ -37,8 +38,33 @@ type RelatesTo struct {
  type InReplyTo struct {
  	EventID id.EventID `json:"event_id,omitempty"`
  
--	UnstableRoomID id.RoomID       `json:"com.beeper.cross_room_id,omitempty"`
--	BeeperQuote    json.RawMessage `json:"com.beeper.quote,omitempty"`
-+	UnstableRoomID    id.RoomID       `json:"com.beeper.cross_room_id,omitempty"`
-+	BeeperQuote       json.RawMessage `json:"com.beeper.quote,omitempty"`
-+	BeeperQuoteSender id.UserID       `json:"com.beeper.quote_sender,omitempty"`
- }
- 
+-	UnstableRoomID id.RoomID      `json:"com.beeper.cross_room_id,omitempty"`
+-	BeeperQuote    jsontext.Value `json:"com.beeper.quote,omitempty"`
++	UnstableRoomID    id.RoomID      `json:"com.beeper.cross_room_id,omitempty"`
++	BeeperQuote       jsontext.Value `json:"com.beeper.quote,omitempty"`
++	BeeperQuoteSender id.UserID      `json:"com.beeper.quote_sender,omitempty"`
++}
++
 +// SetQuote sets a copy of the replied-to message and its sender, which clients can render the reply's quote from
 +// when they don't have the replied-to event.
 +func (irt *InReplyTo) SetQuote(sender id.UserID, content *MessageEventContent) error {
@@ -118,8 +126,6 @@ The new key's name is a proposal. On main, crypto/encryptmegolm.go clears `Beepe
 +		return nil, err
 +	}
 +	return &content, nil
-+}
-+
+ }
+ 
  func (rel *RelatesTo) Copy() *RelatesTo {
- 	if rel == nil {
- 		return nil

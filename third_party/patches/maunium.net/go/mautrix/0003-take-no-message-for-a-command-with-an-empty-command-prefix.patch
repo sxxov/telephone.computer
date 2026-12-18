@@ -15,7 +15,7 @@ management room still takes every message as one, as before. A non-empty prefix 
 ---
 --- a/bridgev2/queue.go
 +++ b/bridgev2/queue.go
-@@ -105,7 +105,10 @@ func (br *Bridge) QueueMatrixEvent(ctx context.Context, evt *event.Event) EventH
+@@ -106,7 +106,10 @@ func (br *Bridge) QueueMatrixEvent(ctx context.Context, evt *event.Event) EventH
  		msg := evt.Content.AsMessage()
  		msg.RemoveReplyFallback()
  		msg.RemovePerMessageProfileFallback()

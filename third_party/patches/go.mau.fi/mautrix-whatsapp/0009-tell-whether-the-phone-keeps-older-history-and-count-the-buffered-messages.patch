@@ -1,6 +1,6 @@
 Subject: [PATCH] backfill: tell whether the phone keeps older history, and count the buffered messages
 
-Upstream: not sent. The pull request below is the owner's to send (O-2). It applies to v0.2611.0, and after our patch 0008.
+Upstream: not sent. The pull request below is the owner's to send (O-2). It applies to v0.2612.0, and after our patch 0008.
 
 A client that shows how much of a chat's history is still to come asks two things that FetchMessages already knows:
 whether the phone keeps older messages than history sync has sent, and how many history sync messages are buffered
@@ -14,7 +14,7 @@ CountBetween share their time range's clauses. FetchMessages behaves as before.
 ---
 --- a/pkg/connector/backfill.go
 +++ b/pkg/connector/backfill.go
-@@ -576,6 +576,23 @@ func (wa *WhatsAppClient) createPortalsFromHistorySync(ctx context.Context) {
+@@ -683,6 +683,23 @@ func (wa *WhatsAppClient) createPortalsFromHistorySync(ctx context.Context) {
  	}()
  }
  
@@ -38,7 +38,7 @@ CountBetween share their time range's clauses. FetchMessages behaves as before.
  func (wa *WhatsAppClient) FetchMessages(ctx context.Context, params bridgev2.FetchMessagesParams) (*bridgev2.FetchMessagesResponse, error) {
  	portalJID, err := waid.ParsePortalID(params.Portal.ID)
  	if err != nil {
-@@ -624,7 +641,7 @@ func (wa *WhatsAppClient) FetchMessages(ctx context.Context, params bridgev2.Fet
+@@ -744,7 +761,7 @@ func (wa *WhatsAppClient) FetchMessages(ctx context.Context, params bridgev2.Fet
  	}
  	var hasMore bool
  	if !params.Forward && wa.Main.Config.HistorySync.BackwardsOnDemand {
