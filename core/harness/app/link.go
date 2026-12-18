@@ -41,6 +41,23 @@ func LinkAgainByCode(t testing.TB, account corev1.AccountService, flow, accountK
 	return enterLinkCode(t, followLink(t, account, startLinkFlow(t, account, flow, accountKey)), enter)
 }
 
+// LinkAgainUntilRefused starts relinking the account accountKey names through the flow named flow, and returns the
+// message of the Failed row the link ends on, as the screen shows a relink the core refuses. A link that shows any
+// other row, or whose stream goes on after the Failed row, fails t.
+func LinkAgainUntilRefused(t testing.TB, account corev1.AccountService, flow, accountKey string) string {
+	t.Helper()
+	steps := followLink(t, account, startLinkFlow(t, account, flow, accountKey))
+	ended := <-steps
+	refused := ended.GetKind().GetFailed()
+	if refused == nil {
+		t.Fatalf("the relink showed %v; want it refused", ended)
+	}
+	if _, open := <-steps; open {
+		t.Error("ObserveLink went on after the Failed row")
+	}
+	return refused.GetMessage()
+}
+
 // startLinkFlow starts a link on the flow LinkFlows names flow, relinking the account relink names ("" for a new
 // account), and returns the link's key.
 func startLinkFlow(t testing.TB, account corev1.AccountService, flow, relink string) string {

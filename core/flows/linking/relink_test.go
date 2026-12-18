@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	"go.mau.fi/whatsmeow/types"
@@ -13,6 +14,7 @@ import (
 	"telephone.computer/core/harness/launch"
 	"telephone.computer/core/harness/phone"
 	"telephone.computer/core/networks/whatsapp"
+	"telephone.computer/shared/canon"
 )
 
 // An account WhatsApp signed out, as a ban or a checkpoint does, links again under its own key with its chats kept, and
@@ -101,6 +103,58 @@ func TestASignedOutAccountRelinksInPlaceWithItsChats(t *testing.T) {
 				}
 				if holdsBytes(t, path, identity) {
 					t.Error("the network file or its WAL holds the old identity key after the relink")
+				}
+			})
+		})
+	}
+}
+
+// A relink the core refuses before the connector starts its login ends on the refusal, and the core lives on: an
+// account that was never on this phone, one still linked and one WhatsApp has banned temporarily each show the words that
+// say why, and the core then links and closes as it would have. The connector made its login but never started it,
+// and ending that login reaches into nothing only its start makes.
+func TestARelinkTheCoreRefusesEndsOnTheRefusalAndTheCoreLivesOn(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		link  bool // the account linked before the relink
+		pause bool // WhatsApp banned the linked account temporarily before the relink
+		want  string
+	}{
+		"an account never on this phone": {want: "This account is no longer on this phone. Link it as a new account."},
+		"a linked account":               {link: true, want: "This account is still linked, so there is nothing to link again."},
+		"a paused account": {link: true, pause: true,
+			want: "The network has paused this account for now. It comes back on its own."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				server := phone.New(t)
+				handset := server.AddPhone(user)
+				network := whatsapp.New()
+				c := launch.StartCore(t, network, server, t.TempDir())
+				defer func() {
+					synctest.Wait()
+					if err := c.Close(); err != nil {
+						t.Error(err)
+					}
+				}()
+				account := canon.FormatAccountKey(network.Connector.GetName().NetworkID, user)
+				if test.link {
+					app.LinkByCode(t, c.Services.Account, "Pairing code", user, handset.EnterPairingCode)
+					synctest.Wait()
+				}
+				if test.pause {
+					if err := server.PauseCompanion(handset.FindCompanion(), 24*time.Hour); err != nil {
+						t.Fatal(err)
+					}
+					synctest.Wait() // the account reconnects into the ban, and reports itself paused
+				}
+				if got := app.LinkAgainUntilRefused(t, c.Services.Account, "Pairing code", account); got != test.want {
+					t.Errorf("the relink was refused with %q; want %q", got, test.want)
+				}
+				synctest.Wait()
+				if !test.link {
+					app.LinkByCode(t, c.Services.Account, "Pairing code", user, handset.EnterPairingCode)
 				}
 			})
 		})

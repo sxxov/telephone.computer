@@ -1,0 +1,39 @@
+Subject: [PATCH] Cancel a login that never started
+
+Upstream: not sent. The pull request below is the owner's to send (O-2).
+
+bridgev2's LoginProcess contract makes Start the one method that runs at most
+once, and Cancel the one after which no other is called; it never says Start
+runs before Cancel. bridgev2's own provisioning cancels a login it has not
+started: PostLoginStart hands the start to a goroutine (executeStep) and, when
+the HTTP request ends before that step returns, calls deleteLogin with cancel
+set, which calls Process.Cancel, whether or not the goroutine has reached
+StartWithParams yet. Any caller that makes a login and then decides not to
+start it is in the same place.
+
+WALogin.Client is set only by StartWithParams, so Cancel before Start calls
+RemoveEventHandler on a nil *whatsmeow.Client, which dereferences its lock and
+panics. In provisioning that Cancel runs outside executeStep's recover, on the
+request's goroutine; a caller that cancels on a goroutine of its own loses the
+whole process.
+
+Mark the login closed as before, and return when no client was made: there is
+no event handler to remove and no socket to close.
+
+A fake-phone linking test makes a login, refuses it before Start as a relink of
+an account that is gone, still linked or temporarily banned, then cancels it.
+Each case fails by this panic without the change; with it, the process lives on,
+links a new account afterwards and shuts down cleanly.
+---
+--- a/pkg/connector/login.go
++++ b/pkg/connector/login.go
+@@ -509,6 +509,9 @@
+
+ func (wl *WALogin) Cancel() {
+ 	wl.Closed.Store(true)
++	if wl.Client == nil {
++		return
++	}
+ 	wl.Client.RemoveEventHandler(wl.EventHandlerID)
+ 	wl.Client.Disconnect()
+ }

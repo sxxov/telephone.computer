@@ -509,6 +509,9 @@ func (wl *WALogin) SubmitWebAuthnResponse(ctx context.Context, rawResp json.RawM
 
 func (wl *WALogin) Cancel() {
 	wl.Closed.Store(true)
+	if wl.Client == nil {
+		return
+	}
 	wl.Client.RemoveEventHandler(wl.EventHandlerID)
 	wl.Client.Disconnect()
 }
