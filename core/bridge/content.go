@@ -66,19 +66,11 @@ func markForwarded(original *event.MessageEventContent) *event.MessageEventConte
 		// The notice takes the body, which named the file, so the name moves to its own field.
 		c.FileName, c.Body, c.FormattedBody = c.GetFileName(), forwardedNotice, forwardedNoticeMarkup
 	} else {
-		c.Body, c.FormattedBody = forwardedNotice+"\n\n"+c.Body,
-			forwardedNoticeMarkup+formatHTML(c.GetFormattedCaption(), c.Body)
+		c.EnsureHasHTML()
+		c.Body, c.FormattedBody = forwardedNotice+"\n\n"+c.Body, forwardedNoticeMarkup+c.FormattedBody
 	}
 	c.Format = event.FormatHTML
 	return &c
-}
-
-// formatHTML is a text's markup: formatted where the network gave it, or the plain text as HTML.
-func formatHTML(formatted, text string) string {
-	if formatted != "" {
-		return formatted
-	}
-	return event.TextToHTML(text)
 }
 
 // convertContent takes whether the content has media from hasMedia rather than from its media fields: a reply's

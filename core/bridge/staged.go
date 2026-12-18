@@ -241,8 +241,8 @@ func (c *Connector) deleteStaged(ctx context.Context, names ...string) {
 // SweepStaged deletes each file in the media directory that no send names, of those in the outbox and those the user
 // can Retry (store.ReadRetryableStatuses): one whose send left the outbox and whose delete failed, one staged for a
 // send the process died before writing, and a connector's copy of one (copyStaged) the process died holding. The
-// lifecycle calls it once per core, as it starts and before any send can
-// stage a file: a file the app stages before the core opens would go too, and the app stages a file only to send it.
+// lifecycle calls it once per core, as it starts and before any send can stage a file: a file the app stages before
+// the core opens would go too, and the app stages a file only to send it.
 func (c *Connector) SweepStaged(ctx context.Context) {
 	kept := map[string]bool{}
 	failed, unknown := store.ReadRetryableStatuses()
