@@ -23,6 +23,19 @@ struct Transport: CoreTransport {
     }
 }
 
+struct FailingTransport: CoreTransport {
+    func submit(_ method: String, _ request: Data) -> CoreAnswer<Data> {
+        CoreAnswer(.failure(CoreAPIError.unimplemented(method)))
+    }
+
+    func subscribe(_ method: String, _ request: Data) -> AsyncThrowingStream<Data, any Error> {
+        AsyncThrowingStream {
+            $0.yield(with: Result { try Golden.readWire("changes") })
+            $0.finish(throwing: CoreAPIError.malformed("core.v1.ObserveTimelineResponse"))
+        }
+    }
+}
+
 struct WireTests {
     @Test func sendDecodesTheCoresAnswer() async throws {
         let client = CoreAPIClient(transport: Transport())
@@ -42,6 +55,18 @@ struct WireTests {
         #expect(rows.map(\.key) == ["a"])
         #expect(rows[0].senderName == "A" && rows[0].fromMe && rows[0].status == .sent)
         #expect(rows[0].sentAt == Date(timeIntervalSince1970: 1234 + 5e-9))
+    }
+
+    /// The core's stream fails just after an update, before the client takes it: the client still gives the update,
+    /// and then the failure.
+    @Test func anUpdateJustBeforeAFailureArrivesAheadOfIt() async {
+        var updates = 0
+        await #expect(throws: CoreAPIError.malformed("core.v1.ObserveTimelineResponse")) {
+            for try await _ in CoreAPIClient(transport: FailingTransport()).observeTimeline(.init(chatKey: "c")) {
+                updates += 1
+            }
+        }
+        #expect(updates == 1)
     }
 
     /// Each of the core's diffs in the golden, applied to the rows before, gives the rows after: the core's Diff is

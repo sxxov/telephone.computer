@@ -30,4 +30,24 @@ import Testing
         #expect(model.rows == [Self.family, Self.aisyah])
         #expect(!model.failed)
     }
+
+    /// The stream holds its snapshot and its failure before the model takes either, as when the core fails while the
+    /// main actor is busy: the model still shows the snapshot's rows, and says the stream stopped.
+    @Test func aStreamThatFailsJustAfterItsSnapshotKeepsItsRowsAndSaysSo() async {
+        let aisyah = Self.aisyah
+        var core = FakeCoreAPI()
+        core.onObserveInbox = { _ in
+            AsyncThrowingStream { stream in
+                stream.yield(.snapshot([aisyah]))
+                stream.finish(throwing: CoreAPIError.malformed("core.v1.ObserveInboxResponse"))
+            }
+        }
+        let model = InboxModel(core: core)
+
+        await model.observe()
+
+        #expect(model.rows == [Self.aisyah])
+        #expect(model.loaded)
+        #expect(model.failed)
+    }
 }
