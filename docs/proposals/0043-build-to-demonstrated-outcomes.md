@@ -71,9 +71,9 @@ Measured on main at `c418c52d1` from the plan, the dispatcher's events and 24 Co
 - **The builder cap scales with the week's headroom** (owner, 2026-12-16: "enable agents to scale up/down builder cap
   based on weekly usage"). Combined headroom is the sum, over the accounts under 80% of their session, of how many
   points of the week each is under its pacing line. Under 3 points the cap is one builder; from 3 it is two, from 10
-  three, from 20 four, the most the host has run. A cap above two also needs the host's 15-minute load average under
-  two per core, since a slower build costs more than a later one. A lower cap never stops a running builder; it holds
-  the next start. An extra slot goes to the next missing input on an outcome's path that shares no files with a
+  three, from 20 four, the most the host has run. Headroom outranks the host's load (owner, 2026-12-19: "prioritise
+  headroom over load"): a loaded host slows builds but never lowers the cap, and only a gate waits for a quiet host,
+  since a load flake turns a gate red. A lower cap never stops a running builder; it holds the next start. An extra slot goes to the next missing input on an outcome's path that shares no files with a
   running builder's branch, else to the next outcome in order, never to the ready list. The main checkout's
   `docs/scratch/cost/pacing.py` reads the three windows and prints each account's line and headroom and the cap; the
   custodian reads it before each start and reports its table with each update to the owner.
