@@ -143,11 +143,14 @@ struct WireTests {
             return .found(.init(value: "t"))
         }
         host.onReadTimeZone = { ReadTimeZoneResponse(name: "UTC") }
+        host.onReadBackgroundDeadline = { ReadBackgroundDeadlineResponse(deadline: Date(timeIntervalSince1970: 1234)) }
         host.onWriteSecret = { _ in }
         let read = try #require(String(bytes: Golden.readWire("method_read_secret"), encoding: .utf8))
         let write = try #require(String(bytes: Golden.readWire("method_write_secret"), encoding: .utf8))
         let delete = try #require(String(bytes: Golden.readWire("method_delete_secret"), encoding: .utf8))
         let timeZone = try #require(String(bytes: Golden.readWire("method_read_time_zone"), encoding: .utf8))
+        let backgroundDeadline = try #require(
+            String(bytes: Golden.readWire("method_read_background_deadline"), encoding: .utf8))
         let unknown = read + "Nope"
         #expect(
             try host.answer(read, Golden.readWire("secret_request")) == Golden.readWire("secret_found")
@@ -157,6 +160,9 @@ struct WireTests {
             try host.answer(read, Golden.readWire("secret_request"))
                 == Golden.readWire("secret_missing"))
         #expect(try host.answer(timeZone, Data()) == Golden.readWire("time_zone"))
+        #expect(try host.answer(backgroundDeadline, Data()) == Golden.readWire("background_deadline"))
+        host.onReadBackgroundDeadline = { ReadBackgroundDeadlineResponse() }
+        #expect(try host.answer(backgroundDeadline, Data()).isEmpty)
         #expect(try host.answer(write, Golden.readWire("secret_request")).isEmpty)
         #expect(throws: CoreAPIError.malformed("unknown method " + unknown)) {
             try host.answer(unknown, Data())

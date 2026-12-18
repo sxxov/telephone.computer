@@ -201,6 +201,41 @@ data class ReadTimeZoneResponse(
     }
 }
 
+// ReadBackgroundDeadlineRequest is empty.
+data object ReadBackgroundDeadlineRequest : ProtoCodec<ReadBackgroundDeadlineRequest> {
+    override fun read(r: ProtoReader): ReadBackgroundDeadlineRequest {
+        while (true) r.skip(r.next() ?: break)
+        return this
+    }
+
+    override fun write(w: ProtoWriter, value: ReadBackgroundDeadlineRequest) {}
+}
+
+// ReadBackgroundDeadlineResponse is when the OS may suspend the app, if the OS states it. None and a failed read mean
+// the same to the core: its own bound stands.
+data class ReadBackgroundDeadlineResponse(
+    // On iOS, now plus UIApplication's backgroundTimeRemaining while that is finite.
+    val deadline: Instant? = null,
+) {
+    companion object : ProtoCodec<ReadBackgroundDeadlineResponse> {
+        override fun read(r: ProtoReader): ReadBackgroundDeadlineResponse {
+            var deadline: Instant? = null
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> deadline = r.message(TimestampCodec)
+                    else -> r.skip(tag)
+                }
+            }
+            return ReadBackgroundDeadlineResponse(deadline = deadline)
+        }
+
+        override fun write(w: ProtoWriter, value: ReadBackgroundDeadlineResponse) {
+            value.deadline?.let { w.message(1, it, TimestampCodec) }
+        }
+    }
+}
+
 // PostNotificationsRequest is what to show for each chat with messages that notify.
 data class PostNotificationsRequest(
     // The chats.

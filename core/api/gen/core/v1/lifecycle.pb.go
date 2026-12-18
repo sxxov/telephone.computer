@@ -519,9 +519,10 @@ func (*ForegroundResponse) Descriptor() ([]byte, []int) {
 // BackgroundRequest says the app left the screen, and when the OS may suspend it, if the OS says.
 type BackgroundRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// When the OS may suspend the app, as the OS states it: on iOS, now plus the background task's
-	// backgroundTimeRemaining while that is finite. An adapter never chooses one. Where the OS states none, as
-	// Android's ON_STOP does, it sends none, and the core bounds the call itself (core/lifecycle's Background).
+	// When the OS may suspend the app, as the OS states it as the adapter hands the call over: on iOS, now plus the
+	// background task's backgroundTimeRemaining while that is finite. An adapter never chooses one. Where the OS states
+	// none, it sends none. The core then bounds the call itself and asks PlatformHostService's ReadBackgroundDeadline
+	// once before that bound ends (core/lifecycle's Background).
 	Deadline      *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=deadline,proto3,oneof" json:"deadline,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

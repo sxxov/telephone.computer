@@ -5,6 +5,7 @@ import android.security.keystore.KeyProperties
 import computer.telephone.core.client.DeleteSecretRequest
 import computer.telephone.core.client.PlatformHost
 import computer.telephone.core.client.PostNotificationsRequest
+import computer.telephone.core.client.ReadBackgroundDeadlineResponse
 import computer.telephone.core.client.ReadSecretRequest
 import computer.telephone.core.client.ReadSecretResponse
 import computer.telephone.core.client.ReadTimeZoneResponse
@@ -77,6 +78,9 @@ class DeviceHost(
     }
 
     override fun readTimeZone() = ReadTimeZoneResponse(name = TimeZone.getDefault().id)
+
+    // Android states no time an app may run after ON_STOP, so the core's own bound, stopBound, stands.
+    override fun readBackgroundDeadline() = ReadBackgroundDeadlineResponse()
 
     // This host draws no notification, and answers rather than refuses, so the core's notify pass never fails on it.
     override fun postNotifications(request: PostNotificationsRequest) = Unit

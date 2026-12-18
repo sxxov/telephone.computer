@@ -1,6 +1,7 @@
 package computer.telephone.core.client
 
 import computer.telephone.harness.golden.readWire
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -17,6 +18,7 @@ class PlatformHostTest {
             ReadSecretResponse.Found(value = "t")
         }
         host.onReadTimeZone = { ReadTimeZoneResponse(name = "UTC") }
+        host.onReadBackgroundDeadline = { ReadBackgroundDeadlineResponse(deadline = Instant.ofEpochSecond(1234)) }
         host.onWriteSecret = {}
         val method = "/core.v1.PlatformHostService/"
         val request = readWire("secret_request")
@@ -24,6 +26,10 @@ class PlatformHostTest {
         host.onReadSecret = { ReadSecretResponse.Missing }
         assertContentEquals(readWire("secret_missing"), host.answer(method + "ReadSecret", request))
         assertContentEquals(readWire("time_zone"), host.answer(method + "ReadTimeZone", ByteArray(0)))
+        val backgroundDeadline = String(readWire("method_read_background_deadline"))
+        assertContentEquals(readWire("background_deadline"), host.answer(backgroundDeadline, ByteArray(0)))
+        host.onReadBackgroundDeadline = { ReadBackgroundDeadlineResponse() }
+        assertContentEquals(ByteArray(0), host.answer(backgroundDeadline, ByteArray(0)))
         assertContentEquals(ByteArray(0), host.answer(method + "WriteSecret", request))
         val unknown = assertFailsWith<CoreAPIException.Malformed> { host.answer(method + "Nope", ByteArray(0)) }
         assertEquals("unknown method ${method}Nope", unknown.message)

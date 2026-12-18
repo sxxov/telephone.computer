@@ -710,6 +710,9 @@ type PlatformHostService interface {
 	DeleteSecret(ctx context.Context, req *DeleteSecretRequest) (*DeleteSecretResponse, error)
 	// ReadTimeZone names the device's time zone, which decides where a day ends for the core.
 	ReadTimeZone(ctx context.Context, req *ReadTimeZoneRequest) (*ReadTimeZoneResponse, error)
+	// ReadBackgroundDeadline answers when the OS may suspend the app, as the OS states it now, or none where it states
+	// none. An implementation never chooses one.
+	ReadBackgroundDeadline(ctx context.Context, req *ReadBackgroundDeadlineRequest) (*ReadBackgroundDeadlineResponse, error)
 	// PostNotifications shows each chat's notification, replacing the one this app last showed for that chat, so a
 	// repeated call shows each message once. Its request is the one host call that carries content (C21): the
 	// implementation hands it to the OS notification and nowhere else, never to a log, a store or an error.
@@ -721,12 +724,13 @@ type PlatformHostService interface {
 
 // The procedure names of PlatformHostService, as the apps' dispatchers spell them.
 const (
-	PlatformHostServiceReadSecretProcedure          = "/core.v1.PlatformHostService/ReadSecret"
-	PlatformHostServiceWriteSecretProcedure         = "/core.v1.PlatformHostService/WriteSecret"
-	PlatformHostServiceDeleteSecretProcedure        = "/core.v1.PlatformHostService/DeleteSecret"
-	PlatformHostServiceReadTimeZoneProcedure        = "/core.v1.PlatformHostService/ReadTimeZone"
-	PlatformHostServicePostNotificationsProcedure   = "/core.v1.PlatformHostService/PostNotifications"
-	PlatformHostServiceRemoveNotificationsProcedure = "/core.v1.PlatformHostService/RemoveNotifications"
+	PlatformHostServiceReadSecretProcedure             = "/core.v1.PlatformHostService/ReadSecret"
+	PlatformHostServiceWriteSecretProcedure            = "/core.v1.PlatformHostService/WriteSecret"
+	PlatformHostServiceDeleteSecretProcedure           = "/core.v1.PlatformHostService/DeleteSecret"
+	PlatformHostServiceReadTimeZoneProcedure           = "/core.v1.PlatformHostService/ReadTimeZone"
+	PlatformHostServiceReadBackgroundDeadlineProcedure = "/core.v1.PlatformHostService/ReadBackgroundDeadline"
+	PlatformHostServicePostNotificationsProcedure      = "/core.v1.PlatformHostService/PostNotifications"
+	PlatformHostServiceRemoveNotificationsProcedure    = "/core.v1.PlatformHostService/RemoveNotifications"
 )
 
 // NewPlatformHostServiceClient is the PlatformHostService that call answers: the app binding's PlatformHost, which
@@ -752,6 +756,10 @@ func (c platformHostServiceClient) DeleteSecret(ctx context.Context, req *Delete
 
 func (c platformHostServiceClient) ReadTimeZone(ctx context.Context, req *ReadTimeZoneRequest) (*ReadTimeZoneResponse, error) {
 	return hostCall(ctx, c, PlatformHostServiceReadTimeZoneProcedure, req, &ReadTimeZoneResponse{})
+}
+
+func (c platformHostServiceClient) ReadBackgroundDeadline(ctx context.Context, req *ReadBackgroundDeadlineRequest) (*ReadBackgroundDeadlineResponse, error) {
+	return hostCall(ctx, c, PlatformHostServiceReadBackgroundDeadlineProcedure, req, &ReadBackgroundDeadlineResponse{})
 }
 
 func (c platformHostServiceClient) PostNotifications(ctx context.Context, req *PostNotificationsRequest) (*PostNotificationsResponse, error) {

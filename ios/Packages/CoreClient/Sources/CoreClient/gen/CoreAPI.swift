@@ -521,6 +521,9 @@ public protocol PlatformHost: Sendable {
     func deleteSecret(_ request: DeleteSecretRequest) throws
     /// ReadTimeZone names the device's time zone, which decides where a day ends for the core.
     func readTimeZone() throws -> ReadTimeZoneResponse
+    /// ReadBackgroundDeadline answers when the OS may suspend the app, as the OS states it now, or none where it states
+    /// none. An implementation never chooses one.
+    func readBackgroundDeadline() throws -> ReadBackgroundDeadlineResponse
     /// PostNotifications shows each chat's notification, replacing the one this app last showed for that chat, so a
     /// repeated call shows each message once. Its request is the one host call that carries content (C21): the
     /// implementation hands it to the OS notification and nowhere else, never to a log, a store or an error.
@@ -548,6 +551,8 @@ extension PlatformHost {
             return DeleteSecretResponse().encoded()
         case "/core.v1.PlatformHostService/ReadTimeZone":
             return try readTimeZone().encoded()
+        case "/core.v1.PlatformHostService/ReadBackgroundDeadline":
+            return try readBackgroundDeadline().encoded()
         case "/core.v1.PlatformHostService/PostNotifications":
             var reader = ProtoReader(request)
             try postNotifications(PostNotificationsRequest(proto: &reader))
@@ -577,6 +582,9 @@ public struct FakePlatformHost: PlatformHost {
 
     public var onReadTimeZone: @Sendable () throws -> ReadTimeZoneResponse = { throw CoreAPIError.unimplemented("readTimeZone") }
     public func readTimeZone() throws -> ReadTimeZoneResponse { try onReadTimeZone() }
+
+    public var onReadBackgroundDeadline: @Sendable () throws -> ReadBackgroundDeadlineResponse = { throw CoreAPIError.unimplemented("readBackgroundDeadline") }
+    public func readBackgroundDeadline() throws -> ReadBackgroundDeadlineResponse { try onReadBackgroundDeadline() }
 
     public var onPostNotifications: @Sendable (PostNotificationsRequest) throws -> Void = { _ in throw CoreAPIError.unimplemented("postNotifications") }
     public func postNotifications(_ request: PostNotificationsRequest) throws { try onPostNotifications(request) }

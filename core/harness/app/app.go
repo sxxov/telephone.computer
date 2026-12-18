@@ -6,8 +6,10 @@ package app
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 )
@@ -18,8 +20,14 @@ var ErrLocked = errors.New("the keychain is locked")
 // ErrNoZone is a host that does not answer ReadTimeZone, as an app that has not implemented it.
 var ErrNoZone = errors.New("the host does not answer ReadTimeZone")
 
+// ErrNoDeadline is a host that fails ReadBackgroundDeadline, as an OS read that throws.
+var ErrNoDeadline = errors.New("the host does not answer ReadBackgroundDeadline")
+
 // Host answers the platform host's calls as the app does: the session token, or none, or a keychain it cannot read,
-// or, as no app should, an answer with no outcome; and the device's time zone, UTC unless it names one, or no answer.
+// or, as no app should, an answer with no outcome; the device's time zone, UTC unless it names one, or no answer; and
+// the background deadline the OS states, none unless Deadline is set, or no answer, or one that waits until Stall is
+// closed and then states none, as a main thread that never comes free. A test that sets Stall closes it before it ends,
+// so no answer outlives a synctest bubble.
 // Keep, when set, takes each write of the session token, and its delete as "", as the keychain would: its error fails
 // the call. Keychain, when set, holds the token in Token's place, and the session's provider: each read answers what
 // it holds, and each write or delete Keep takes changes it. Without a Keychain the provider reads as none. Without
@@ -32,6 +40,10 @@ type Host struct {
 	NoZone   bool
 	Keep     func(token string) error
 	Keychain *Keychain
+
+	Deadline   time.Time // zero for none
+	NoDeadline bool
+	Stall      chan struct{}
 }
 
 // Serve is h through the generated client, as the core calls the app.
@@ -82,8 +94,24 @@ func (h Host) Call(procedure string, req []byte) ([]byte, error) {
 			zone = "UTC"
 		}
 		return proto.Marshal(&corev1.ReadTimeZoneResponse{Name: zone})
+	case corev1.PlatformHostServiceReadBackgroundDeadlineProcedure:
+		return h.readBackgroundDeadline()
 	}
 	return nil, fmt.Errorf("the tests' host does not answer %s", procedure)
+}
+
+// readBackgroundDeadline answers ReadBackgroundDeadline as the fields say, encoded.
+func (h Host) readBackgroundDeadline() ([]byte, error) {
+	switch {
+	case h.Stall != nil:
+		<-h.Stall
+		return proto.Marshal(&corev1.ReadBackgroundDeadlineResponse{})
+	case h.NoDeadline:
+		return nil, ErrNoDeadline
+	case h.Deadline.IsZero():
+		return proto.Marshal(&corev1.ReadBackgroundDeadlineResponse{})
+	}
+	return proto.Marshal(&corev1.ReadBackgroundDeadlineResponse{Deadline: timestamppb.New(h.Deadline)})
 }
 
 // readSecret returns what the host holds of secret, "" for none.

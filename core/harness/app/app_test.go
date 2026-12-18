@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/harness/app"
@@ -39,6 +40,38 @@ func TestHostAnswersAsItsFieldsSay(t *testing.T) {
 			zone, err := client.ReadTimeZone(t.Context(), &corev1.ReadTimeZoneRequest{})
 			if !errors.Is(err, tc.zoneErr) || zone.GetName() != tc.zone {
 				t.Errorf("ReadTimeZone = %v, %v; want %q, error %v", zone, err, tc.zone, tc.zoneErr)
+			}
+		})
+	}
+}
+
+// The host answers ReadBackgroundDeadline as its fields say: none, the deadline it names, a failure, or, once Stall is
+// closed, none.
+func TestHostStatesTheBackgroundDeadlineItsFieldsSay(t *testing.T) {
+	t.Parallel()
+	stated := time.Date(2026, 12, 19, 10, 0, 29, 0, time.UTC)
+	released := make(chan struct{})
+	close(released)
+	for name, tc := range map[string]struct {
+		host     app.Host
+		deadline time.Time
+		err      error
+	}{
+		"stating none":          {host: app.Host{}},
+		"stating one":           {host: app.Host{Deadline: stated}, deadline: stated},
+		"failing":               {host: app.Host{NoDeadline: true}, err: app.ErrNoDeadline},
+		"stalled then let go":   {host: app.Host{Stall: released}},
+		"stalled over a stated": {host: app.Host{Stall: released, Deadline: stated}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, err := tc.host.Serve().ReadBackgroundDeadline(t.Context(), &corev1.ReadBackgroundDeadlineRequest{})
+			var deadline time.Time
+			if got.GetDeadline() != nil {
+				deadline = got.GetDeadline().AsTime()
+			}
+			if !errors.Is(err, tc.err) || !deadline.Equal(tc.deadline) {
+				t.Errorf("ReadBackgroundDeadline = %v, %v; want %v, error %v", got, err, tc.deadline, tc.err)
 			}
 		})
 	}

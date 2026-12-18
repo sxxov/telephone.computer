@@ -88,6 +88,22 @@ public struct ReadTimeZoneResponse: Hashable, Sendable {
     }
 }
 
+/// ReadBackgroundDeadlineRequest is empty.
+public struct ReadBackgroundDeadlineRequest: Hashable, Sendable {
+    public init() {}
+}
+
+/// ReadBackgroundDeadlineResponse is when the OS may suspend the app, if the OS states it. None and a failed read mean
+/// the same to the core: its own bound stands.
+public struct ReadBackgroundDeadlineResponse: Hashable, Sendable {
+    /// On iOS, now plus UIApplication's backgroundTimeRemaining while that is finite.
+    public var deadline: Date?
+
+    public init(deadline: Date? = nil) {
+        self.deadline = deadline
+    }
+}
+
 /// PostNotificationsRequest is what to show for each chat with messages that notify.
 public struct PostNotificationsRequest: Hashable, Sendable {
     /// The chats.
@@ -317,6 +333,32 @@ extension ReadTimeZoneResponse: ProtoMessage {
 
     func write(to w: inout ProtoWriter) {
         w.string(1, name)
+    }
+}
+
+extension ReadBackgroundDeadlineRequest: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        while let tag = try r.next() { try r.skip(tag.wire) }
+        self.init()
+    }
+
+    func write(to w: inout ProtoWriter) {}
+}
+
+extension ReadBackgroundDeadlineResponse: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var deadline: Date? = nil
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: deadline = try r.message(Date.self)
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(deadline: deadline)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        if let v = deadline { w.message(1, v) }
     }
 }
 

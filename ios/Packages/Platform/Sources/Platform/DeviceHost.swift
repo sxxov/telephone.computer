@@ -69,6 +69,11 @@ public struct DeviceHost: PlatformHost {
         ReadTimeZoneResponse(name: TimeZone.current.identifier)
     }
 
+    // This host states no background deadline, so the core's own bound stands, as for an OS that states none.
+    public func readBackgroundDeadline() throws -> ReadBackgroundDeadlineResponse {
+        ReadBackgroundDeadlineResponse()
+    }
+
     // This host draws no notification, and answers rather than refuses, so the core's notify pass never fails on it.
     public func postNotifications(_ request: PostNotificationsRequest) throws {}
 

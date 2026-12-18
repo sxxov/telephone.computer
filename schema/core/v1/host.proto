@@ -24,6 +24,9 @@ service PlatformHostService {
   rpc DeleteSecret(DeleteSecretRequest) returns (DeleteSecretResponse);
   // ReadTimeZone names the device's time zone, which decides where a day ends for the core.
   rpc ReadTimeZone(ReadTimeZoneRequest) returns (ReadTimeZoneResponse);
+  // ReadBackgroundDeadline answers when the OS may suspend the app, as the OS states it now, or none where it states
+  // none. An implementation never chooses one.
+  rpc ReadBackgroundDeadline(ReadBackgroundDeadlineRequest) returns (ReadBackgroundDeadlineResponse);
   // PostNotifications shows each chat's notification, replacing the one this app last showed for that chat, so a
   // repeated call shows each message once. Its request is the one host call that carries content (C21): the
   // implementation hands it to the OS notification and nowhere else, never to a log, a store or an error.
@@ -94,6 +97,16 @@ message ReadTimeZoneRequest {}
 message ReadTimeZoneResponse {
   // Its IANA name, such as Asia/Kuala_Lumpur.
   string name = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+}
+
+// ReadBackgroundDeadlineRequest is empty.
+message ReadBackgroundDeadlineRequest {}
+
+// ReadBackgroundDeadlineResponse is when the OS may suspend the app, if the OS states it. None and a failed read mean
+// the same to the core: its own bound stands.
+message ReadBackgroundDeadlineResponse {
+  // On iOS, now plus UIApplication's backgroundTimeRemaining while that is finite.
+  optional google.protobuf.Timestamp deadline = 1;
 }
 
 // PostNotificationsRequest is what to show for each chat with messages that notify.

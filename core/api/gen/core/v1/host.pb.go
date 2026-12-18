@@ -465,6 +465,90 @@ func (x *ReadTimeZoneResponse) GetName() string {
 	return ""
 }
 
+// ReadBackgroundDeadlineRequest is empty.
+type ReadBackgroundDeadlineRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadBackgroundDeadlineRequest) Reset() {
+	*x = ReadBackgroundDeadlineRequest{}
+	mi := &file_core_v1_host_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadBackgroundDeadlineRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadBackgroundDeadlineRequest) ProtoMessage() {}
+
+func (x *ReadBackgroundDeadlineRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_host_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadBackgroundDeadlineRequest.ProtoReflect.Descriptor instead.
+func (*ReadBackgroundDeadlineRequest) Descriptor() ([]byte, []int) {
+	return file_core_v1_host_proto_rawDescGZIP(), []int{8}
+}
+
+// ReadBackgroundDeadlineResponse is when the OS may suspend the app, if the OS states it. None and a failed read mean
+// the same to the core: its own bound stands.
+type ReadBackgroundDeadlineResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// On iOS, now plus UIApplication's backgroundTimeRemaining while that is finite.
+	Deadline      *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=deadline,proto3,oneof" json:"deadline,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadBackgroundDeadlineResponse) Reset() {
+	*x = ReadBackgroundDeadlineResponse{}
+	mi := &file_core_v1_host_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadBackgroundDeadlineResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadBackgroundDeadlineResponse) ProtoMessage() {}
+
+func (x *ReadBackgroundDeadlineResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_host_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadBackgroundDeadlineResponse.ProtoReflect.Descriptor instead.
+func (*ReadBackgroundDeadlineResponse) Descriptor() ([]byte, []int) {
+	return file_core_v1_host_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ReadBackgroundDeadlineResponse) GetDeadline() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Deadline
+	}
+	return nil
+}
+
 // PostNotificationsRequest is what to show for each chat with messages that notify.
 type PostNotificationsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -476,7 +560,7 @@ type PostNotificationsRequest struct {
 
 func (x *PostNotificationsRequest) Reset() {
 	*x = PostNotificationsRequest{}
-	mi := &file_core_v1_host_proto_msgTypes[8]
+	mi := &file_core_v1_host_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -488,7 +572,7 @@ func (x *PostNotificationsRequest) String() string {
 func (*PostNotificationsRequest) ProtoMessage() {}
 
 func (x *PostNotificationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_host_proto_msgTypes[8]
+	mi := &file_core_v1_host_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -501,7 +585,7 @@ func (x *PostNotificationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostNotificationsRequest.ProtoReflect.Descriptor instead.
 func (*PostNotificationsRequest) Descriptor() ([]byte, []int) {
-	return file_core_v1_host_proto_rawDescGZIP(), []int{8}
+	return file_core_v1_host_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *PostNotificationsRequest) GetChats() []*ChatNotification {
@@ -531,7 +615,7 @@ type ChatNotification struct {
 
 func (x *ChatNotification) Reset() {
 	*x = ChatNotification{}
-	mi := &file_core_v1_host_proto_msgTypes[9]
+	mi := &file_core_v1_host_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -543,7 +627,7 @@ func (x *ChatNotification) String() string {
 func (*ChatNotification) ProtoMessage() {}
 
 func (x *ChatNotification) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_host_proto_msgTypes[9]
+	mi := &file_core_v1_host_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -556,7 +640,7 @@ func (x *ChatNotification) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatNotification.ProtoReflect.Descriptor instead.
 func (*ChatNotification) Descriptor() ([]byte, []int) {
-	return file_core_v1_host_proto_rawDescGZIP(), []int{9}
+	return file_core_v1_host_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ChatNotification) GetChatKey() string {
@@ -613,7 +697,7 @@ type NotificationLine struct {
 
 func (x *NotificationLine) Reset() {
 	*x = NotificationLine{}
-	mi := &file_core_v1_host_proto_msgTypes[10]
+	mi := &file_core_v1_host_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -625,7 +709,7 @@ func (x *NotificationLine) String() string {
 func (*NotificationLine) ProtoMessage() {}
 
 func (x *NotificationLine) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_host_proto_msgTypes[10]
+	mi := &file_core_v1_host_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -638,7 +722,7 @@ func (x *NotificationLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NotificationLine.ProtoReflect.Descriptor instead.
 func (*NotificationLine) Descriptor() ([]byte, []int) {
-	return file_core_v1_host_proto_rawDescGZIP(), []int{10}
+	return file_core_v1_host_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *NotificationLine) GetKey() string {
@@ -678,7 +762,7 @@ type PostNotificationsResponse struct {
 
 func (x *PostNotificationsResponse) Reset() {
 	*x = PostNotificationsResponse{}
-	mi := &file_core_v1_host_proto_msgTypes[11]
+	mi := &file_core_v1_host_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -690,7 +774,7 @@ func (x *PostNotificationsResponse) String() string {
 func (*PostNotificationsResponse) ProtoMessage() {}
 
 func (x *PostNotificationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_host_proto_msgTypes[11]
+	mi := &file_core_v1_host_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -703,7 +787,7 @@ func (x *PostNotificationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostNotificationsResponse.ProtoReflect.Descriptor instead.
 func (*PostNotificationsResponse) Descriptor() ([]byte, []int) {
-	return file_core_v1_host_proto_rawDescGZIP(), []int{11}
+	return file_core_v1_host_proto_rawDescGZIP(), []int{13}
 }
 
 // RemoveNotificationsRequest names the chats whose notifications to remove.
@@ -717,7 +801,7 @@ type RemoveNotificationsRequest struct {
 
 func (x *RemoveNotificationsRequest) Reset() {
 	*x = RemoveNotificationsRequest{}
-	mi := &file_core_v1_host_proto_msgTypes[12]
+	mi := &file_core_v1_host_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -729,7 +813,7 @@ func (x *RemoveNotificationsRequest) String() string {
 func (*RemoveNotificationsRequest) ProtoMessage() {}
 
 func (x *RemoveNotificationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_host_proto_msgTypes[12]
+	mi := &file_core_v1_host_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -742,7 +826,7 @@ func (x *RemoveNotificationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveNotificationsRequest.ProtoReflect.Descriptor instead.
 func (*RemoveNotificationsRequest) Descriptor() ([]byte, []int) {
-	return file_core_v1_host_proto_rawDescGZIP(), []int{12}
+	return file_core_v1_host_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *RemoveNotificationsRequest) GetChats() []*RemoveNotificationsRequest_Chat {
@@ -761,7 +845,7 @@ type RemoveNotificationsResponse struct {
 
 func (x *RemoveNotificationsResponse) Reset() {
 	*x = RemoveNotificationsResponse{}
-	mi := &file_core_v1_host_proto_msgTypes[13]
+	mi := &file_core_v1_host_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -773,7 +857,7 @@ func (x *RemoveNotificationsResponse) String() string {
 func (*RemoveNotificationsResponse) ProtoMessage() {}
 
 func (x *RemoveNotificationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_host_proto_msgTypes[13]
+	mi := &file_core_v1_host_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -786,7 +870,7 @@ func (x *RemoveNotificationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveNotificationsResponse.ProtoReflect.Descriptor instead.
 func (*RemoveNotificationsResponse) Descriptor() ([]byte, []int) {
-	return file_core_v1_host_proto_rawDescGZIP(), []int{13}
+	return file_core_v1_host_proto_rawDescGZIP(), []int{15}
 }
 
 // Found is the secret's value.
@@ -800,7 +884,7 @@ type ReadSecretResponse_Found struct {
 
 func (x *ReadSecretResponse_Found) Reset() {
 	*x = ReadSecretResponse_Found{}
-	mi := &file_core_v1_host_proto_msgTypes[14]
+	mi := &file_core_v1_host_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -812,7 +896,7 @@ func (x *ReadSecretResponse_Found) String() string {
 func (*ReadSecretResponse_Found) ProtoMessage() {}
 
 func (x *ReadSecretResponse_Found) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_host_proto_msgTypes[14]
+	mi := &file_core_v1_host_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -844,7 +928,7 @@ type ReadSecretResponse_Missing struct {
 
 func (x *ReadSecretResponse_Missing) Reset() {
 	*x = ReadSecretResponse_Missing{}
-	mi := &file_core_v1_host_proto_msgTypes[15]
+	mi := &file_core_v1_host_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -856,7 +940,7 @@ func (x *ReadSecretResponse_Missing) String() string {
 func (*ReadSecretResponse_Missing) ProtoMessage() {}
 
 func (x *ReadSecretResponse_Missing) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_host_proto_msgTypes[15]
+	mi := &file_core_v1_host_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -883,7 +967,7 @@ type RemoveNotificationsRequest_Chat struct {
 
 func (x *RemoveNotificationsRequest_Chat) Reset() {
 	*x = RemoveNotificationsRequest_Chat{}
-	mi := &file_core_v1_host_proto_msgTypes[16]
+	mi := &file_core_v1_host_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -895,7 +979,7 @@ func (x *RemoveNotificationsRequest_Chat) String() string {
 func (*RemoveNotificationsRequest_Chat) ProtoMessage() {}
 
 func (x *RemoveNotificationsRequest_Chat) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_host_proto_msgTypes[16]
+	mi := &file_core_v1_host_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -908,7 +992,7 @@ func (x *RemoveNotificationsRequest_Chat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveNotificationsRequest_Chat.ProtoReflect.Descriptor instead.
 func (*RemoveNotificationsRequest_Chat) Descriptor() ([]byte, []int) {
-	return file_core_v1_host_proto_rawDescGZIP(), []int{12, 0}
+	return file_core_v1_host_proto_rawDescGZIP(), []int{14, 0}
 }
 
 func (x *RemoveNotificationsRequest_Chat) GetChatKey() string {
@@ -941,7 +1025,11 @@ const file_core_v1_host_proto_rawDesc = "" +
 	"\x14DeleteSecretResponse\"\x15\n" +
 	"\x13ReadTimeZoneRequest\"0\n" +
 	"\x14ReadTimeZoneResponse\x12\x18\n" +
-	"\x04name\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x04name\"K\n" +
+	"\x04name\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x04name\"\x1f\n" +
+	"\x1dReadBackgroundDeadlineRequest\"j\n" +
+	"\x1eReadBackgroundDeadlineResponse\x12;\n" +
+	"\bdeadline\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\bdeadline\x88\x01\x01B\v\n" +
+	"\t_deadline\"K\n" +
 	"\x18PostNotificationsRequest\x12/\n" +
 	"\x05chats\x18\x01 \x03(\v2\x19.core.v1.ChatNotificationR\x05chats\"\xbd\x01\n" +
 	"\x10ChatNotification\x12\x1f\n" +
@@ -965,13 +1053,14 @@ const file_core_v1_host_proto_rawDesc = "" +
 	"\x06Secret\x12\x16\n" +
 	"\x12SECRET_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14SECRET_SESSION_TOKEN\x10\x01\x12\x1b\n" +
-	"\x17SECRET_SESSION_PROVIDER\x10\x022\xfe\x03\n" +
+	"\x17SECRET_SESSION_PROVIDER\x10\x022\xe9\x04\n" +
 	"\x13PlatformHostService\x12E\n" +
 	"\n" +
 	"ReadSecret\x12\x1a.core.v1.ReadSecretRequest\x1a\x1b.core.v1.ReadSecretResponse\x12H\n" +
 	"\vWriteSecret\x12\x1b.core.v1.WriteSecretRequest\x1a\x1c.core.v1.WriteSecretResponse\x12K\n" +
 	"\fDeleteSecret\x12\x1c.core.v1.DeleteSecretRequest\x1a\x1d.core.v1.DeleteSecretResponse\x12K\n" +
-	"\fReadTimeZone\x12\x1c.core.v1.ReadTimeZoneRequest\x1a\x1d.core.v1.ReadTimeZoneResponse\x12Z\n" +
+	"\fReadTimeZone\x12\x1c.core.v1.ReadTimeZoneRequest\x1a\x1d.core.v1.ReadTimeZoneResponse\x12i\n" +
+	"\x16ReadBackgroundDeadline\x12&.core.v1.ReadBackgroundDeadlineRequest\x1a'.core.v1.ReadBackgroundDeadlineResponse\x12Z\n" +
 	"\x11PostNotifications\x12!.core.v1.PostNotificationsRequest\x1a\".core.v1.PostNotificationsResponse\x12`\n" +
 	"\x13RemoveNotifications\x12#.core.v1.RemoveNotificationsRequest\x1a$.core.v1.RemoveNotificationsResponseB\x85\x01\n" +
 	"\vcom.core.v1B\tHostProtoP\x01Z.telephone.computer/core/api/gen/core/v1;corev1\xa2\x02\x03CXX\xaa\x02\aCore.V1\xca\x02\aCore\\V1\xe2\x02\x13Core\\V1\\GPBMetadata\xea\x02\bCore::V1b\x06proto3"
@@ -989,7 +1078,7 @@ func file_core_v1_host_proto_rawDescGZIP() []byte {
 }
 
 var file_core_v1_host_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_core_v1_host_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_core_v1_host_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_core_v1_host_proto_goTypes = []any{
 	(Secret)(0),                             // 0: core.v1.Secret
 	(*ReadSecretRequest)(nil),               // 1: core.v1.ReadSecretRequest
@@ -1000,46 +1089,51 @@ var file_core_v1_host_proto_goTypes = []any{
 	(*DeleteSecretResponse)(nil),            // 6: core.v1.DeleteSecretResponse
 	(*ReadTimeZoneRequest)(nil),             // 7: core.v1.ReadTimeZoneRequest
 	(*ReadTimeZoneResponse)(nil),            // 8: core.v1.ReadTimeZoneResponse
-	(*PostNotificationsRequest)(nil),        // 9: core.v1.PostNotificationsRequest
-	(*ChatNotification)(nil),                // 10: core.v1.ChatNotification
-	(*NotificationLine)(nil),                // 11: core.v1.NotificationLine
-	(*PostNotificationsResponse)(nil),       // 12: core.v1.PostNotificationsResponse
-	(*RemoveNotificationsRequest)(nil),      // 13: core.v1.RemoveNotificationsRequest
-	(*RemoveNotificationsResponse)(nil),     // 14: core.v1.RemoveNotificationsResponse
-	(*ReadSecretResponse_Found)(nil),        // 15: core.v1.ReadSecretResponse.Found
-	(*ReadSecretResponse_Missing)(nil),      // 16: core.v1.ReadSecretResponse.Missing
-	(*RemoveNotificationsRequest_Chat)(nil), // 17: core.v1.RemoveNotificationsRequest.Chat
-	(ChatKind)(0),                           // 18: core.v1.ChatKind
-	(*timestamppb.Timestamp)(nil),           // 19: google.protobuf.Timestamp
+	(*ReadBackgroundDeadlineRequest)(nil),   // 9: core.v1.ReadBackgroundDeadlineRequest
+	(*ReadBackgroundDeadlineResponse)(nil),  // 10: core.v1.ReadBackgroundDeadlineResponse
+	(*PostNotificationsRequest)(nil),        // 11: core.v1.PostNotificationsRequest
+	(*ChatNotification)(nil),                // 12: core.v1.ChatNotification
+	(*NotificationLine)(nil),                // 13: core.v1.NotificationLine
+	(*PostNotificationsResponse)(nil),       // 14: core.v1.PostNotificationsResponse
+	(*RemoveNotificationsRequest)(nil),      // 15: core.v1.RemoveNotificationsRequest
+	(*RemoveNotificationsResponse)(nil),     // 16: core.v1.RemoveNotificationsResponse
+	(*ReadSecretResponse_Found)(nil),        // 17: core.v1.ReadSecretResponse.Found
+	(*ReadSecretResponse_Missing)(nil),      // 18: core.v1.ReadSecretResponse.Missing
+	(*RemoveNotificationsRequest_Chat)(nil), // 19: core.v1.RemoveNotificationsRequest.Chat
+	(*timestamppb.Timestamp)(nil),           // 20: google.protobuf.Timestamp
+	(ChatKind)(0),                           // 21: core.v1.ChatKind
 }
 var file_core_v1_host_proto_depIdxs = []int32{
 	0,  // 0: core.v1.ReadSecretRequest.secret:type_name -> core.v1.Secret
-	15, // 1: core.v1.ReadSecretResponse.found:type_name -> core.v1.ReadSecretResponse.Found
-	16, // 2: core.v1.ReadSecretResponse.missing:type_name -> core.v1.ReadSecretResponse.Missing
+	17, // 1: core.v1.ReadSecretResponse.found:type_name -> core.v1.ReadSecretResponse.Found
+	18, // 2: core.v1.ReadSecretResponse.missing:type_name -> core.v1.ReadSecretResponse.Missing
 	0,  // 3: core.v1.WriteSecretRequest.secret:type_name -> core.v1.Secret
 	0,  // 4: core.v1.DeleteSecretRequest.secret:type_name -> core.v1.Secret
-	10, // 5: core.v1.PostNotificationsRequest.chats:type_name -> core.v1.ChatNotification
-	18, // 6: core.v1.ChatNotification.kind:type_name -> core.v1.ChatKind
-	11, // 7: core.v1.ChatNotification.lines:type_name -> core.v1.NotificationLine
-	19, // 8: core.v1.NotificationLine.sent_at:type_name -> google.protobuf.Timestamp
-	17, // 9: core.v1.RemoveNotificationsRequest.chats:type_name -> core.v1.RemoveNotificationsRequest.Chat
-	1,  // 10: core.v1.PlatformHostService.ReadSecret:input_type -> core.v1.ReadSecretRequest
-	3,  // 11: core.v1.PlatformHostService.WriteSecret:input_type -> core.v1.WriteSecretRequest
-	5,  // 12: core.v1.PlatformHostService.DeleteSecret:input_type -> core.v1.DeleteSecretRequest
-	7,  // 13: core.v1.PlatformHostService.ReadTimeZone:input_type -> core.v1.ReadTimeZoneRequest
-	9,  // 14: core.v1.PlatformHostService.PostNotifications:input_type -> core.v1.PostNotificationsRequest
-	13, // 15: core.v1.PlatformHostService.RemoveNotifications:input_type -> core.v1.RemoveNotificationsRequest
-	2,  // 16: core.v1.PlatformHostService.ReadSecret:output_type -> core.v1.ReadSecretResponse
-	4,  // 17: core.v1.PlatformHostService.WriteSecret:output_type -> core.v1.WriteSecretResponse
-	6,  // 18: core.v1.PlatformHostService.DeleteSecret:output_type -> core.v1.DeleteSecretResponse
-	8,  // 19: core.v1.PlatformHostService.ReadTimeZone:output_type -> core.v1.ReadTimeZoneResponse
-	12, // 20: core.v1.PlatformHostService.PostNotifications:output_type -> core.v1.PostNotificationsResponse
-	14, // 21: core.v1.PlatformHostService.RemoveNotifications:output_type -> core.v1.RemoveNotificationsResponse
-	16, // [16:22] is the sub-list for method output_type
-	10, // [10:16] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	20, // 5: core.v1.ReadBackgroundDeadlineResponse.deadline:type_name -> google.protobuf.Timestamp
+	12, // 6: core.v1.PostNotificationsRequest.chats:type_name -> core.v1.ChatNotification
+	21, // 7: core.v1.ChatNotification.kind:type_name -> core.v1.ChatKind
+	13, // 8: core.v1.ChatNotification.lines:type_name -> core.v1.NotificationLine
+	20, // 9: core.v1.NotificationLine.sent_at:type_name -> google.protobuf.Timestamp
+	19, // 10: core.v1.RemoveNotificationsRequest.chats:type_name -> core.v1.RemoveNotificationsRequest.Chat
+	1,  // 11: core.v1.PlatformHostService.ReadSecret:input_type -> core.v1.ReadSecretRequest
+	3,  // 12: core.v1.PlatformHostService.WriteSecret:input_type -> core.v1.WriteSecretRequest
+	5,  // 13: core.v1.PlatformHostService.DeleteSecret:input_type -> core.v1.DeleteSecretRequest
+	7,  // 14: core.v1.PlatformHostService.ReadTimeZone:input_type -> core.v1.ReadTimeZoneRequest
+	9,  // 15: core.v1.PlatformHostService.ReadBackgroundDeadline:input_type -> core.v1.ReadBackgroundDeadlineRequest
+	11, // 16: core.v1.PlatformHostService.PostNotifications:input_type -> core.v1.PostNotificationsRequest
+	15, // 17: core.v1.PlatformHostService.RemoveNotifications:input_type -> core.v1.RemoveNotificationsRequest
+	2,  // 18: core.v1.PlatformHostService.ReadSecret:output_type -> core.v1.ReadSecretResponse
+	4,  // 19: core.v1.PlatformHostService.WriteSecret:output_type -> core.v1.WriteSecretResponse
+	6,  // 20: core.v1.PlatformHostService.DeleteSecret:output_type -> core.v1.DeleteSecretResponse
+	8,  // 21: core.v1.PlatformHostService.ReadTimeZone:output_type -> core.v1.ReadTimeZoneResponse
+	10, // 22: core.v1.PlatformHostService.ReadBackgroundDeadline:output_type -> core.v1.ReadBackgroundDeadlineResponse
+	14, // 23: core.v1.PlatformHostService.PostNotifications:output_type -> core.v1.PostNotificationsResponse
+	16, // 24: core.v1.PlatformHostService.RemoveNotifications:output_type -> core.v1.RemoveNotificationsResponse
+	18, // [18:25] is the sub-list for method output_type
+	11, // [11:18] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_core_v1_host_proto_init() }
@@ -1052,13 +1146,14 @@ func file_core_v1_host_proto_init() {
 		(*ReadSecretResponse_Found_)(nil),
 		(*ReadSecretResponse_Missing_)(nil),
 	}
+	file_core_v1_host_proto_msgTypes[9].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_v1_host_proto_rawDesc), len(file_core_v1_host_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   17,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

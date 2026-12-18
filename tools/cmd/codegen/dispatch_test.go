@@ -107,6 +107,8 @@ func TestWireBytesTheAppsDecode(t *testing.T) {
 			Outcome: &corev1.ReadSecretResponse_Missing_{Missing: &corev1.ReadSecretResponse_Missing{}},
 		},
 		"time_zone": &corev1.ReadTimeZoneResponse{Name: "UTC"},
+		// A background deadline the OS states; one it does not state is the empty answer.
+		"background_deadline": &corev1.ReadBackgroundDeadlineResponse{Deadline: timestamppb.New(time.Unix(1234, 0))},
 		// A chat with no activity the phone knows: no time, which the apps decode as none.
 		"inbox_row_no_activity": &corev1.InboxRow{Key: "a", Kind: corev1.ChatKind_CHAT_KIND_DIRECT,
 			Preview: &corev1.InboxPreview{Preview: &corev1.InboxPreview_Empty_{Empty: &corev1.InboxPreview_Empty{}}}},
@@ -118,6 +120,8 @@ func TestWireBytesTheAppsDecode(t *testing.T) {
 		"method_write_secret":   hex.EncodeToString([]byte(corev1.PlatformHostServiceWriteSecretProcedure)),
 		"method_delete_secret":  hex.EncodeToString([]byte(corev1.PlatformHostServiceDeleteSecretProcedure)),
 		"method_read_time_zone": hex.EncodeToString([]byte(corev1.PlatformHostServiceReadTimeZoneProcedure)),
+		"method_read_background_deadline": hex.EncodeToString(
+			[]byte(corev1.PlatformHostServiceReadBackgroundDeadlineProcedure)),
 	}
 	for name, m := range values {
 		lines[name] = golden.EncodeHex(t, m)

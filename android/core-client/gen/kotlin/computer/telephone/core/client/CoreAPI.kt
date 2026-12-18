@@ -507,6 +507,9 @@ interface PlatformHost {
     fun deleteSecret(request: DeleteSecretRequest)
     // ReadTimeZone names the device's time zone, which decides where a day ends for the core.
     fun readTimeZone(): ReadTimeZoneResponse
+    // ReadBackgroundDeadline answers when the OS may suspend the app, as the OS states it now, or none where it states
+    // none. An implementation never chooses one.
+    fun readBackgroundDeadline(): ReadBackgroundDeadlineResponse
     // PostNotifications shows each chat's notification, replacing the one this app last showed for that chat, so a
     // repeated call shows each message once. Its request is the one host call that carries content (C21): the
     // implementation hands it to the OS notification and nowhere else, never to a log, a store or an error.
@@ -530,6 +533,7 @@ fun PlatformHost.answer(method: String, request: ByteArray): ByteArray =
             encode(DeleteSecretResponse, DeleteSecretResponse)
         }
         "/core.v1.PlatformHostService/ReadTimeZone" -> encode(readTimeZone(), ReadTimeZoneResponse)
+        "/core.v1.PlatformHostService/ReadBackgroundDeadline" -> encode(readBackgroundDeadline(), ReadBackgroundDeadlineResponse)
         "/core.v1.PlatformHostService/PostNotifications" -> {
             postNotifications(PostNotificationsRequest.read(ProtoReader(request)))
             encode(PostNotificationsResponse, PostNotificationsResponse)
@@ -559,6 +563,10 @@ class FakePlatformHost : PlatformHost {
     var onReadTimeZone: () -> ReadTimeZoneResponse = { throw CoreAPIException.Unimplemented("readTimeZone") }
 
     override fun readTimeZone(): ReadTimeZoneResponse = onReadTimeZone()
+
+    var onReadBackgroundDeadline: () -> ReadBackgroundDeadlineResponse = { throw CoreAPIException.Unimplemented("readBackgroundDeadline") }
+
+    override fun readBackgroundDeadline(): ReadBackgroundDeadlineResponse = onReadBackgroundDeadline()
 
     var onPostNotifications: (PostNotificationsRequest) -> Unit = { throw CoreAPIException.Unimplemented("postNotifications") }
 
