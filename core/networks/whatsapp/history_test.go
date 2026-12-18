@@ -576,8 +576,7 @@ func linkHistory(t *testing.T, notice *events.Message) *linkedHistory {
 	account := notice.Info.Sender
 	handset := server.AddPhoneWithLID(user, player.MakeCompanionLID(account))
 	// The backfill queue and the Matrix side's history end once the bridge has stopped, which startBridge's cleanup
-	// does before this one runs. A pass the stop meets as it closes the database waits out bridgev2's error backoff, a
-	// minute, first.
+	// does before this one runs; this one waits for them to return.
 	var queued, histories chan struct{}
 	t.Cleanup(func() {
 		if queued != nil {

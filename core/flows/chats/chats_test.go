@@ -31,14 +31,16 @@ import (
 // It implements the calls a chat's creation and backfill make; any other reaches the nil NetworkAPI it embeds, and
 // panics. A historian that keeps history holds older history only the network has: the backfill queue's fetch finds
 // that more needs a slow fetch, and one that may be slow, as a chat's own backfill makes, is a request to the network
-// that is never answered, or fails at once when the historian is offline.
+// that is never answered, or fails at once when the historian is offline. A historian with queueFetchBegins fails each
+// fetch the backfill queue makes of its own, as a network whose store of history cannot be read does.
 type historian struct {
 	bridgev2.NetworkAPI
-	keeps   bool
-	offline bool
-	mu      sync.Mutex
-	fetches []bool // forward or not
-	slow    int    // fetches that may ask the network
+	keeps            bool
+	offline          bool
+	queueFetchBegins chan<- struct{}
+	mu               sync.Mutex
+	fetches          []bool // forward or not
+	slow             int    // fetches that may ask the network
 }
 
 var _ bridgev2.BackfillingNetworkAPI = (*historian)(nil)
@@ -66,6 +68,12 @@ func (h *historian) FetchMessages(_ context.Context, params bridgev2.FetchMessag
 	defer h.mu.Unlock()
 	h.fetches = append(h.fetches, params.Forward)
 	switch {
+	case h.queueFetchBegins != nil && !params.Forward && !params.AllowSlowFetch:
+		select {
+		case h.queueFetchBegins <- struct{}{}:
+		default:
+		}
+		return nil, errUnreadable
 	case params.AllowSlowFetch:
 		h.slow++
 		if h.offline {
@@ -82,6 +90,9 @@ func (h *historian) FetchMessages(_ context.Context, params bridgev2.FetchMessag
 
 // errOffline is an offline historian's answer to a fetch that would ask the network.
 var errOffline = errors.New("not connected")
+
+// errUnreadable is a historian's answer to the backfill queue's fetch when it has queueFetchBegins.
+var errUnreadable = errors.New("history unreadable")
 
 func (h *historian) countSlowFetches() int {
 	h.mu.Lock()
@@ -290,6 +301,33 @@ func TestAFullSyncBacksOffWhileItsBackfillsFail(t *testing.T) {
 		synctest.Wait()
 		if err := c.Close(); err != nil {
 			t.Error(err)
+		}
+	})
+}
+
+// A core closed while the backfill queue waits out its backoff after a failed batch leaves nothing of its own running,
+// and its close does not wait out that backoff: a minute's wait on a database the core has closed would end in a read
+// of it, and in a test's bubble, whose clock stops once the test returns, in a panic.
+func TestACoreClosedWhileABackfillBatchBacksOffLeavesNothingRunning(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		failed := make(chan struct{}, 1)
+		testnet := &network.Connector{ID: "testnet",
+			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &historian{queueFetchBegins: failed} }}
+		c := core.New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
+		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
+			t.Fatal(err)
+		}
+		openChat(t, testnet, "chat")
+		<-failed
+		synctest.Wait()
+		closing := time.Now()
+		if err := c.Close(); err != nil {
+			t.Error(err)
+		}
+		if took := time.Since(closing); took >= bridgev2.BackfillQueueErrorBackoff {
+			t.Errorf("the core took %s to close; want less than the backfill queue's backoff, %s", took,
+				bridgev2.BackfillQueueErrorBackoff)
 		}
 	})
 }

@@ -68,6 +68,7 @@ file leaves the tree.
 | `third_party/gen/maunium.net/go/mautrix/bridgev2/queue.go`, changed by `third_party/patches/maunium.net/go/mautrix/0003-take-no-message-for-a-command-with-an-empty-command-prefix.patch`; it keeps its Exhibit A notice | `maunium.net/go/mautrix`, `bridgev2/` | `core/go.mod`'s requirement | MPL-2.0 |
 | `third_party/gen/maunium.net/go/mautrix/bridgev2/database/userportal.go`, `bridgev2/networkinterface.go`, `bridgev2/portal.go` and `bridgev2/portalbackfill.go`, changed by `third_party/patches/maunium.net/go/mautrix/0004-keep-the-read-position-from-other-devices-and-backfill.patch`; each keeps its Exhibit A notice | `maunium.net/go/mautrix`, `bridgev2/` | `core/go.mod`'s requirement | MPL-2.0 |
 | `third_party/gen/maunium.net/go/mautrix/bridgev2/viewlimited.go`, changed by `third_party/patches/maunium.net/go/mautrix/0005-hide-the-placeholder-of-a-disappeared-message.patch`; it keeps its Exhibit A notice | `maunium.net/go/mautrix`, `bridgev2/` | `core/go.mod`'s requirement | MPL-2.0 |
+| `third_party/gen/maunium.net/go/mautrix/bridgev2/backfillqueue.go` and `bridgev2/disappear.go`, changed by `third_party/patches/maunium.net/go/mautrix/0006-keep-a-stop-that-comes-before-the-loops-start.patch` (`backfillqueue.go` also by `0007-back-off-after-an-error-without-blocking-stop.patch`); each keeps its Exhibit A notice | `maunium.net/go/mautrix`, `bridgev2/` | `core/go.mod`'s requirement | MPL-2.0 |
 
 ## MPL-2.0 files we carry or change
 
