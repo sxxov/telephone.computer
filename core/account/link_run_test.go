@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -317,6 +318,48 @@ func TestALinkRecordsItsAccountInLinkOrderWhateverOrderItsReportsArriveIn(t *tes
 			}
 		}
 		checkLinkOrder(t, st, logins, "after the reports arrived in reverse")
+	})
+}
+
+// A link whose login bridgev2 deleted before the run recorded it, as an unlink just after Complete deletes it, records
+// no account, so an account already erased never comes back.
+func TestALinkWhoseLoginIsGoneRecordsNoAccount(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var log sink.Writer
+		process := newScript()
+		c, stop := startLinking(t, &log, func() bridgev2.LoginProcess { return process })
+		defer stop()
+		ctx := t.Context()
+		br, _, err := c.loadBridge()
+		if err != nil {
+			t.Fatal(err)
+		}
+		user, err := br.GetUserByMXID(ctx, bridge.UserID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		link := observeLink(c, startLink(t, c))
+		login, err := user.NewLogin(ctx, &database.UserLogin{ID: "gone"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		login.Delete(ctx, status.BridgeState{StateEvent: status.StateLoggedOut}, bridgev2.DeleteOpts{BlockingCleanup: true})
+		process.expectCall(t, "start", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeComplete, StepID: "done",
+			CompleteParams: &bridgev2.LoginCompleteParams{UserLoginID: login.ID, UserLogin: login}}, nil)
+		if err := link.readEnding(t); err != nil {
+			t.Fatal(err)
+		}
+		st, err := c.loadStore()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if logins, err := st.ListAccountLogins(ctx, "testnet"); err != nil || len(logins) != 0 {
+			t.Errorf("core.sqlite holds %d accounts (%v); want none", len(logins), err)
+		}
+		if strings.Contains(log.String(), "not recorded") {
+			t.Error("the run logged an error for a login that was gone")
+		}
 	})
 }
 
