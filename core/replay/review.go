@@ -309,7 +309,8 @@ func encodeStamp(stamp ReviewStamp) ([]byte, error) {
 
 // checkReport refuses the recording at path if its recorder report is missing
 // (the run never closed), does not count lost observations, or counts any, or
-// counts an integer rebased as a time in a field timePaths does not list.
+// counts an integer rebased as a time in a field timePaths does not list, or
+// a time a string held that the scrubber mapped as text.
 func checkReport(path string) error {
 	report, err := ReadReport(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -327,6 +328,10 @@ func checkReport(path string) error {
 		return fmt.Errorf("replay: the scrubber rebased integers in %s as times by their value alone; list each field "+
 			"in timePaths, so a replay moves it, and review the recording again",
 			strings.Join(slices.Sorted(maps.Keys(unnamed)), ", "))
+	}
+	if texts := ReviewReport(report).TextTimes; len(texts) > 0 {
+		return fmt.Errorf("replay: the scrubber mapped strings in %s as text though they read as times; name each "+
+			"field in timePaths and record the case again", strings.Join(slices.Sorted(maps.Keys(texts)), ", "))
 	}
 	return nil
 }

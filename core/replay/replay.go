@@ -471,6 +471,17 @@ func isTimeString(rule treatment, f field, value string) bool {
 	return rule == fillText && isTimeField(f) && isDigits(value)
 }
 
+// isUnnamedTimeString reports a string of digits that reads as a real time,
+// in a field of text named for neither a time nor a size: the scrubber maps
+// it as text, as it maps any digits, so a replay cannot move it.
+func isUnnamedTimeString(rule treatment, f field, value string) bool {
+	if rule != fillText || isTimeField(f) || isSizeName(f.name) || !isDigits(value) {
+		return false
+	}
+	n, ok := parseDecimal(value)
+	return ok && readsAsRealTime(n)
+}
+
 // isOneEmoji accepts exactly one emoji as a reaction holds it: a flag (two
 // regional indicators), one of the subdivision flags, or one pictograph with
 // an optional variation selector and skin tone, joined by zero-width joiners

@@ -421,7 +421,7 @@ func TestARecorderReportReadsAsCountsByField(t *testing.T) {
 	got := ReviewReport(map[string]int{
 		"keep types.MessageInfo.Type": 3, "size WAWebProtobufsE2E.ImageMessage.fileLength": 1,
 		"drop WAWebProtobufsE2E.Message.unknown": 2, "id types.MessageInfo.ID": 9, ReportFailuresKey: 1,
-		"unnamed-time WAWebProtobufsHistorySync.Conversation.pinned": 4,
+		"unnamed-time WAWebProtobufsHistorySync.Conversation.pinned": 4, "unnamed-text-time binary.Node.Attrs{}": 1,
 	}).String()
 	want := "recorder report:\n" +
 		"kept verbatim:\n       3  types.MessageInfo.Type\n" +
@@ -429,6 +429,8 @@ func TestARecorderReportReadsAsCountsByField(t *testing.T) {
 		"dropped:\n       2  WAWebProtobufsE2E.Message.unknown\n" +
 		"rebased as a time by its value alone, so a replay will not move it (list the field in timePaths):\n" +
 		"       4  WAWebProtobufsHistorySync.Conversation.pinned\n" +
+		"mapped as text though it reads as a time, so a replay serves keyed digits (name the field in timePaths and " +
+		"record the case again):\n       1  binary.Node.Attrs{}\n" +
 		"observations lost: 1\n"
 	if got != want {
 		t.Errorf("the report reads\n%s\nwant\n%s", got, want)
@@ -452,6 +454,10 @@ func TestApproveNeedsACleanRecorderReport(t *testing.T) {
 		},
 		"a time timePaths now names": {
 			ReportFailuresKey: 0, "unnamed-time " + formatFieldPath(&waSyncAction.CustomerDataAction{}, "lastOrder"): 1,
+		},
+		"a time mapped as text": {ReportFailuresKey: 0, "unnamed-text-time binary.Node.Attrs{}": 1},
+		"a time mapped as text in a field timePaths now names": {
+			ReportFailuresKey: 0, "unnamed-text-time " + formatFieldPath(&waSyncAction.CustomerDataAction{}, "lastOrder"): 1,
 		},
 		"a clean report": cleanReport,
 	} {

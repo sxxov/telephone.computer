@@ -19,6 +19,12 @@ const ReportFailuresKey = "recorder failures"
 // timePaths lists the field, and then approves it as it is.
 const reportUnnamedTimeRule = "unnamed-time"
 
+// reportUnnamedTextTimeRule is the rule of a report entry that counts a string of digits that read as a real time, in a
+// field no name or path names a time (isUnnamedTimeString). The scrubber maps it as text, not rebasing a number by its
+// value alone, which would only shift a phone number; so the recording holds keyed digits that no rule can move back,
+// and the review refuses it even once timePaths names the field: the case is recorded again.
+const reportUnnamedTextTimeRule = "unnamed-text-time"
+
 // ReadReport reads the recorder's report of the recording at path
 // (layout.ReportPath): a count per entry, as the recorder wrote it. A missing report is an error that
 // errors.Is fs.ErrNotExist.
@@ -44,7 +50,10 @@ type ReportFindings struct {
 	// UnnamedTimes are integers rebased as times by their value alone (reportUnnamedTimeRule), in fields timePaths does
 	// not list yet.
 	UnnamedTimes map[string]int
-	Failures     int // observations the recorder lost (ReportFailuresKey)
+	// TextTimes are strings of digits that read as real times, mapped as text in fields named for none
+	// (reportUnnamedTextTimeRule).
+	TextTimes map[string]int
+	Failures  int // observations the recorder lost (ReportFailuresKey)
 }
 
 // String is the findings as a reviewer reads them beside the review's summary: each count by field, then the
@@ -57,6 +66,8 @@ func (f ReportFindings) String() string {
 	writeReviewCounts(&out, "dropped", f.Dropped)
 	writeReviewCounts(&out, "rebased as a time by its value alone, so a replay will not move it (list the field in timePaths)",
 		f.UnnamedTimes)
+	writeReviewCounts(&out, "mapped as text though it reads as a time, so a replay serves keyed digits (name the field "+
+		"in timePaths and record the case again)", f.TextTimes)
 	fmt.Fprintf(&out, "observations lost: %d\n", f.Failures)
 	return out.String()
 }
@@ -66,7 +77,7 @@ func (f ReportFindings) String() string {
 func ReviewReport(report map[string]int) ReportFindings {
 	findings := ReportFindings{
 		Kept: map[string]int{}, Sizes: map[string]int{}, Dropped: map[string]int{}, UnnamedTimes: map[string]int{},
-		Failures: report[ReportFailuresKey],
+		TextTimes: map[string]int{}, Failures: report[ReportFailuresKey],
 	}
 	for entry, count := range report {
 		rule, path, _ := strings.Cut(entry, " ")
@@ -75,6 +86,10 @@ func ReviewReport(report map[string]int) ReportFindings {
 			if !timePaths[path] {
 				findings.UnnamedTimes[path] += count
 			}
+			continue
+		}
+		if rule == reportUnnamedTextTimeRule {
+			findings.TextTimes[path] += count
 			continue
 		}
 		switch treatment(rule) {

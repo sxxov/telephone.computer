@@ -89,6 +89,9 @@ func (s *Scrubber) visitString(value string, f field) string {
 			}
 		}
 	}
+	if isUnnamedTimeString(rule, f, value) {
+		s.report[reportUnnamedTextTimeRule+" "+f.path]++
+	}
 	s.note(rule, f.path)
 	switch rule {
 	case keepToken, keepMIME, keepEmoji:

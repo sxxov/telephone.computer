@@ -250,6 +250,26 @@ func TestAnIntegerRebasedByItsValueAloneIsReportedApart(t *testing.T) {
 	}
 }
 
+// A string of digits that reads as a real time, in a field named for no time, is mapped as text, as any digits are:
+// rebasing it by its value alone would shift a phone number by a known amount, not hide it. A replay would serve those
+// keyed digits, so the report counts the field apart, and the review refuses the case until the field is named and the
+// case recorded again. A named one is rebased, and is not counted.
+func TestAStringTimeInAnUnnamedFieldIsMappedAsTextAndReportedApart(t *testing.T) {
+	t.Parallel()
+	recorded := strconv.FormatInt(realTime.Unix(), 10)
+	scrubber := NewScrubber(testKey, testBase)
+	scrubber.Scrub(&waBinary.Node{Tag: "message", Attrs: waBinary.Attrs{"expiration": recorded}})
+	attribute := "binary.Node.Attrs{}"
+	if got := scrubber.Report(); got["unnamed-text-time "+attribute] != 1 {
+		t.Errorf("the report is %v; want %s counted once as a time mapped as text", got, attribute)
+	}
+	named := NewScrubber(testKey, testBase)
+	named.Scrub(&waBinary.Node{Tag: "message", Attrs: waBinary.Attrs{"t": recorded}})
+	if got := named.Report(); got["unnamed-text-time "+attribute] != 0 {
+		t.Errorf("the report is %v; want a time in an attribute named for one not counted", got)
+	}
+}
+
 // A 1.5 GB file's length is a time's magnitude in seconds; rebasing it would break the media a replay plays.
 func TestAFilesSizeStaysInAReviewedSizeFieldThoughItReadsAsATime(t *testing.T) {
 	t.Parallel()
