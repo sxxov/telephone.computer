@@ -614,6 +614,8 @@ has `allowBackup="false"` and both backup rule files, held by `BackupRulesTest`.
   for the deadline the OS states. iOS states one a second after the move, so the iPhone keeps the time iOS grants.
   Android states none and keeps 6 s. It names the RFC, schema and Design words the decision applies, and the
   owner's iPhone measurement, in O-27's session.
+  Ruled (chief architect, 2026-12-19): proposal 0058 accepted with amendments. It replaces option (c) as worded in
+  slice 3's ruling. The core reads the time the OS states through the host, branches on no OS and holds no new number.
 
 ## Slices
 
