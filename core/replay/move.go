@@ -14,7 +14,8 @@ import (
 // moves only in a field the scrubber rebases by its name or path (isTimeField): a kept integer, such as a colour's
 // ARGB, may read as a time in the scrubbed years, and its value cannot say which it is. So an integer the scrubber
 // rebased only because its value read as a real time, in a field named for none, would stay in the scrubbed years:
-// the review refuses a recording that holds one until timePaths names its field.
+// the review refuses a recording that holds one until timePaths names its field. A string of digits moves as the
+// scrubber rebased it, only in a field named for a time (isTimeString).
 func MoveTimes(value any, start time.Time) any {
 	return valueWalk{leaf: timeMover{start: start}}.walkValue(value)
 }
@@ -74,7 +75,18 @@ func (m timeMover) visitTime(at time.Time, _ field) time.Time {
 	return m.start.Add(at.Sub(Epoch))
 }
 
-func (timeMover) visitString(value string, _ field) string  { return value }
+func (m timeMover) visitString(value string, f field) string {
+	if !isTimeString(classify(f, value), f, value) {
+		return value
+	}
+	if n, ok := parseDecimal(value); ok {
+		if moved, ok := m.moveUnix(n); ok && moved >= 0 {
+			return formatDecimal(moved)
+		}
+	}
+	return value
+}
+
 func (timeMover) visitFloat(n float64, _ field) float64     { return n }
 func (timeMover) visitBytes(value []byte, _ field) []byte   { return value }
 func (timeMover) visitJID(jid types.JID, _ field) types.JID { return jid }

@@ -94,8 +94,8 @@ var idPaths = map[string]bool{
 	formatFieldPath(&waE2E.ContextInfo_DataSharingContext_Parameters{}, "intData"): true,
 }
 
-// timePaths are integers holding an absolute time whose field's name does
-// not say so.
+// timePaths are integers, or strings of digits, holding an absolute time
+// whose field's name does not say so.
 var timePaths = map[string]bool{
 	// When the customer last ordered, beside createdAt and modifiedAt.
 	formatFieldPath(&waSyncAction.CustomerDataAction{}, "lastOrder"): true,
@@ -124,8 +124,8 @@ func isIDField(f field) bool {
 	return idPaths[f.path] || isIDName(f.name)
 }
 
-// isTimeField marks an integer that holds an absolute time, by its path or
-// its name.
+// isTimeField marks an integer or digit string that holds an absolute time,
+// by its path or its name.
 func isTimeField(f field) bool {
 	return timePaths[f.path] || isTimestampName(f.name)
 }
@@ -464,10 +464,11 @@ func isTimestampName(name string) bool {
 }
 
 // isTimeString reports a string that holds an absolute time as digits, in a
-// field named for a time whose rule makes it text: the scrubber rebases it
-// as a number, and the review checks it as one.
+// field named for a time, by its name or timePaths, whose rule makes it text:
+// the scrubber rebases it as a number, the review checks it as one, and a
+// replay moves it as one.
 func isTimeString(rule treatment, f field, value string) bool {
-	return rule == fillText && isTimestampName(f.name) && isDigits(value)
+	return rule == fillText && isTimeField(f) && isDigits(value)
 }
 
 // isOneEmoji accepts exactly one emoji as a reaction holds it: a flag (two
