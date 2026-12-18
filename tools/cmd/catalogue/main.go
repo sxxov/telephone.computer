@@ -38,11 +38,11 @@ func main() {
 func runCatalogue(ctx context.Context, spec command.Spec, simulator string, changed bool) error {
 	var selection catalogue.Selection
 	if changed {
-		files, err := listChanges(spec.Dir)
+		files, mainScreenList, err := listChanges(spec.Dir)
 		if err != nil {
 			return err
 		}
-		selection, err = catalogue.SelectPages(spec.Dir, files)
+		selection, err = catalogue.SelectPages(spec.Dir, files, mainScreenList)
 		var message string
 		var skip bool
 		switch {
@@ -51,7 +51,7 @@ func runCatalogue(ctx context.Context, spec command.Spec, simulator string, chan
 		case selection.Unmapped != "":
 			message = fmt.Sprintf("iOS L3 runs the full catalogue because %s has no page mapping.", selection.Unmapped)
 		case len(selection.Pages) == 0:
-			message = "iOS L3 found no iOS or design changes. No catalogue pages to test."
+			message = "iOS L3 found no catalogue pages to test."
 			skip = true
 		default:
 			message = fmt.Sprintf("iOS L3 snapshots and audits %s.", strings.Join(selection.Pages, ", "))

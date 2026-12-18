@@ -21,20 +21,26 @@ type Selection struct {
 	Unmapped string
 }
 
-func SelectPages(root string, changed []string) (Selection, error) {
+func SelectPages(root string, changed []string, mainScreenList string) (Selection, error) {
 	files := slices.DeleteFunc(slices.Clone(changed), func(file string) bool {
 		return !strings.HasPrefix(file, "ios/") && !strings.HasPrefix(file, "schema/design/")
 	})
 	if len(files) == 0 {
 		return Selection{}, nil
 	}
+	selected := map[string]bool{}
+	if slices.Contains(files, previews.ScreenListFile) && !selectScreenEntries(root, mainScreenList, selected) {
+		return Selection{Unmapped: previews.ScreenListFile}, nil
+	}
 	pages, sources, err := previews.ReadPages(root)
 	if err != nil {
 		return Selection{}, err
 	}
 	references := indexReferences(sources)
-	selected := map[string]bool{}
 	for _, file := range files {
+		if file == previews.ScreenListFile {
+			continue
+		}
 		matches, err := selectFile(root, file, pages, references)
 		if err != nil {
 			return Selection{}, err
@@ -53,6 +59,27 @@ func SelectPages(root string, changed []string) (Selection, error) {
 		}
 	}
 	return Selection{Pages: names}, nil
+}
+
+func selectScreenEntries(root, mainScreenList string, selected map[string]bool) bool {
+	mainEntries, mainSurrounding, ok := previews.ReadScreenList(mainScreenList)
+	if !ok {
+		return false
+	}
+	source, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(previews.ScreenListFile)))
+	if err != nil {
+		return false
+	}
+	entries, surrounding, ok := previews.ReadScreenList(string(source))
+	if !ok || surrounding != mainSurrounding {
+		return false
+	}
+	for name, entry := range entries {
+		if mainEntries[name] != entry {
+			selected[name] = true
+		}
+	}
+	return true
 }
 
 func selectFile(root, file string, pages []previews.Page, references map[string][]string) ([]previews.Page, error) {

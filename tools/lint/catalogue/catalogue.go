@@ -27,6 +27,8 @@ type catalogue struct {
 	sources, file, list string
 }
 
+const ScreenListFile = "ios/Packages/DesignSystem/Catalogue/Pages/CatalogueScreen.swift"
+
 // catalogues are the design system's boards, which the catalogue app shows, and the feature screens' previews.
 var catalogues = []catalogue{
 	{
@@ -36,7 +38,7 @@ var catalogues = []catalogue{
 	},
 	{
 		sources: scope.Features,
-		file:    "ios/Packages/DesignSystem/Catalogue/Pages/CatalogueScreen.swift",
+		file:    ScreenListFile,
 		list:    "CatalogueScreen.all",
 	},
 }
@@ -80,21 +82,55 @@ func ReadPages(root string) ([]Page, map[string]string, error) {
 			return nil, nil, err
 		}
 		for _, match := range listedPattern.FindAllStringSubmatch(string(list), -1) {
-			var names []string
-			for _, name := range quotedPattern.FindAllStringSubmatch(match[1], -1) {
-				names = append(names, name[1])
-			}
 			file, err := findDeclaring(files, match[2])
 			if err != nil {
 				return nil, nil, fmt.Errorf("%s: %w", c.list, err)
 			}
-			pages = append(pages, Page{Name: strings.Join(names, "."), File: file, Declaration: match[2]})
+			pages = append(pages, Page{Name: strings.Join(parseListedNames(match[1]), "."), File: file, Declaration: match[2]})
 		}
 		// A registration is a list entry, not a rendering dependency.
 		delete(files, c.file)
 		maps.Copy(sources, files)
 	}
 	return pages, sources, nil
+}
+
+func parseListedNames(arguments string) []string {
+	var names []string
+	for _, name := range quotedPattern.FindAllStringSubmatch(arguments, -1) {
+		names = append(names, name[1])
+	}
+	return names
+}
+
+// ReadScreenList requires every line in the array to be accounted for before a change can narrow the run.
+func ReadScreenList(source string) (entries map[string]string, surrounding string, ok bool) {
+	const open = "\n    static let all = [\n"
+	const close = "    ]\n"
+	before, list, found := strings.Cut(source, open)
+	if !found || strings.Contains(list, open) {
+		return nil, "", false
+	}
+	body, after, found := strings.Cut(list, close)
+	if !found || (body != "" && !strings.HasSuffix(body, "\n")) {
+		return nil, "", false
+	}
+
+	entries = map[string]string{}
+	for line := range strings.Lines(body) {
+		entry, comma := strings.CutSuffix(strings.TrimSpace(line), ",")
+		match := listedPattern.FindStringSubmatch(entry)
+		if !comma || !strings.HasPrefix(entry, "CatalogueScreen(") || match == nil || match[0] != entry {
+			return nil, "", false
+		}
+		names := parseListedNames(match[1])
+		name := strings.Join(names, ".")
+		if len(names) != 2 || strings.Count(name, ".") != 1 || strings.ContainsAny(name, "\\\r\n") || entries[name] != "" {
+			return nil, "", false
+		}
+		entries[name] = entry
+	}
+	return entries, before + open + close + after, true
 }
 
 // findDeclaring returns the one file of files, Swift sources by their paths, that declares the struct view.
