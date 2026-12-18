@@ -331,7 +331,8 @@ func checkReport(path string) error {
 	}
 	if texts := ReviewReport(report).TextTimes; len(texts) > 0 {
 		return fmt.Errorf("replay: the scrubber mapped strings in %s as text though they read as times; name each "+
-			"field in timePaths and record the case again", strings.Join(slices.Sorted(maps.Keys(texts)), ", "))
+			"field as a time, in timePaths or a map's key by its name, and record the case again",
+			strings.Join(slices.Sorted(maps.Keys(texts)), ", "))
 	}
 	return nil
 }

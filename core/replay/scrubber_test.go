@@ -253,20 +253,16 @@ func TestAnIntegerRebasedByItsValueAloneIsReportedApart(t *testing.T) {
 // A string of digits that reads as a real time, in a field named for no time, is mapped as text, as any digits are:
 // rebasing it by its value alone would shift a phone number by a known amount, not hide it. A replay would serve those
 // keyed digits, so the report counts the field apart, and the review refuses the case until the field is named and the
-// case recorded again. A named one is rebased, and is not counted.
+// case recorded again. A stanza's attributes share one path, so the entry names the attribute's key, a token the
+// recording keeps. A named one is rebased, and is not counted.
 func TestAStringTimeInAnUnnamedFieldIsMappedAsTextAndReportedApart(t *testing.T) {
 	t.Parallel()
 	recorded := strconv.FormatInt(realTime.Unix(), 10)
 	scrubber := NewScrubber(testKey, testBase)
-	scrubber.Scrub(&waBinary.Node{Tag: "message", Attrs: waBinary.Attrs{"expiration": recorded}})
-	attribute := "binary.Node.Attrs{}"
-	if got := scrubber.Report(); got["unnamed-text-time "+attribute] != 1 {
-		t.Errorf("the report is %v; want %s counted once as a time mapped as text", got, attribute)
-	}
-	named := NewScrubber(testKey, testBase)
-	named.Scrub(&waBinary.Node{Tag: "message", Attrs: waBinary.Attrs{"t": recorded}})
-	if got := named.Report(); got["unnamed-text-time "+attribute] != 0 {
-		t.Errorf("the report is %v; want a time in an attribute named for one not counted", got)
+	scrubber.Scrub(&waBinary.Node{Tag: "message", Attrs: waBinary.Attrs{"expiration": recorded, "t": recorded}})
+	report := scrubber.Report()
+	if report["unnamed-text-time binary.Node.Attrs{expiration}"] != 1 || report["unnamed-text-time binary.Node.Attrs{t}"] != 0 {
+		t.Errorf("the report is %v; want the attribute expiration counted once as a time mapped as text, and t not", report)
 	}
 }
 

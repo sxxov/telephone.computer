@@ -25,6 +25,17 @@ const reportUnnamedTimeRule = "unnamed-time"
 // and the review refuses it even once timePaths names the field: the case is recorded again.
 const reportUnnamedTextTimeRule = "unnamed-text-time"
 
+// formatReportPath is where a report entry counts a value: its field's path, and for a Go map's value its key, so an
+// attribute read as a time is told from its siblings, which share the path. Only a key the scrub keeps as a token is
+// written, so the report holds nothing the recording does not.
+func formatReportPath(f field) string {
+	entries, isEntry := strings.CutSuffix(f.path, "{}")
+	if !isEntry || validateRule(keepToken, f.name) != keepToken {
+		return f.path
+	}
+	return entries + "{" + f.name + "}"
+}
+
 // ReadReport reads the recorder's report of the recording at path
 // (layout.ReportPath): a count per entry, as the recorder wrote it. A missing report is an error that
 // errors.Is fs.ErrNotExist.
@@ -67,7 +78,7 @@ func (f ReportFindings) String() string {
 	writeReviewCounts(&out, "rebased as a time by its value alone, so a replay will not move it (list the field in timePaths)",
 		f.UnnamedTimes)
 	writeReviewCounts(&out, "mapped as text though it reads as a time, so a replay serves keyed digits (name the field "+
-		"in timePaths and record the case again)", f.TextTimes)
+		"as a time and record the case again)", f.TextTimes)
 	fmt.Fprintf(&out, "observations lost: %d\n", f.Failures)
 	return out.String()
 }
