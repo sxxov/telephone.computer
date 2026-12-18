@@ -218,17 +218,10 @@ func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeSt
 }
 
 // isSignedOut reports whether a login in a bridge state is signed out, which no connection ends: bridgev2's own wait
-// for a login to connect excludes these states. A login that reported no state yet ("") is not. The switch names every
-// state mautrix declares, so the exhaustive lint fails on one it adds until it is placed here.
+// for a login to connect excludes these states, the ones the user reads as unlinked. A login that reported no state
+// yet ("") is not.
 func isSignedOut(state status.BridgeStateEvent) bool {
-	switch state {
-	case status.StateBadCredentials, status.StateLoggedOut, status.StateUnconfigured:
-		return true
-	case status.StateStarting, status.StateRunning, status.StateBridgeUnreachable, status.StateConnecting,
-		status.StateBackfilling, status.StateConnected, status.StateTransientDisconnect, status.StateUnknownError:
-		return false
-	}
-	return false
+	return ConvertSyncState(state) == corev1.SyncState_SYNC_STATE_UNLINKED
 }
 
 // holdsLogin reports whether bridgev2 still holds login. In this core only an unlink deletes a login (account's
