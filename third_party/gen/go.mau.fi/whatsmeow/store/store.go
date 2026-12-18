@@ -10,6 +10,7 @@ package store
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -254,6 +255,10 @@ type Device struct {
 	EventBuffer   EventBuffer
 	LIDs          LIDStore
 	Container     DeviceContainer
+
+	// saveLock orders Save and Delete: a save that runs as the device is deleted lands before the delete removes the
+	// row, or sees Deleted and writes nothing, so it never brings the row back.
+	saveLock sync.Mutex
 }
 
 func (device *Device) GetJID() types.JID {
@@ -277,6 +282,8 @@ func (device *Device) GetLID() types.JID {
 var ErrDeviceDeleted = errors.New("invalid use of deleted device")
 
 func (device *Device) Save(ctx context.Context) error {
+	device.saveLock.Lock()
+	defer device.saveLock.Unlock()
 	if device.Deleted {
 		return ErrDeviceDeleted
 	}
@@ -284,6 +291,8 @@ func (device *Device) Save(ctx context.Context) error {
 }
 
 func (device *Device) Delete(ctx context.Context) error {
+	device.saveLock.Lock()
+	defer device.saveLock.Unlock()
 	if device.Deleted {
 		return nil
 	}

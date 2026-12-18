@@ -1,0 +1,67 @@
+Subject: [PATCH] store: never bring a deleted device back on a racing save
+
+Upstream: not sent. The pull request below is the owner's to send (O-2).
+
+`Device.Save` and `Device.Delete` run with nothing ordering them. A save checks `Deleted`, then `PutDevice` reads the
+device's fields, `ID` among them, and runs its upsert. A delete that lands between that read and the upsert removes
+the row and the rows that cascade from it, and then the save's `INSERT ... ON CONFLICT` writes the device row back,
+keys and all. Nothing deletes it again: the client is gone, and the row belongs to no session.
+
+It happens whenever a save is still running as the device is deleted. The handler queue does not wait for a handler
+whose socket closes under it, so `Disconnect` can return while `handleConnectSuccess` saves the LID that `<success>`
+brings (a device that has stored none saves it at login). `Logout` then deletes the device while that save runs. So
+does the `401 device_removed` stream error, which the queue handles as it stops, beside the same handler. The other
+saves race the same way: the push name an app state patch sets and the LID migration timestamp a sync message brings
+are saved by handlers, and history sync saves the LID migration timestamp of its global settings and the companion
+meta nonce on a goroutine of its own. In our tests, a socket dropped right after `<success>` and then a logout left
+the device row in the database in 14 to 22 of 960 runs on a loaded machine, and in none of 3,840 with this change. The
+device removed stream error did the same once the window between the save's read of `ID` and its upsert was widened.
+
+This gives `Device` a mutex that `Save` and `Delete` both hold. A save that runs as the device is deleted now lands
+before the delete, which then removes it, or it finds `Deleted` and writes nothing. Only the order changes: a save
+before a delete still writes, and a save after one still returns `ErrDeviceDeleted`. The lock covers the store's own
+calls; it does not make the device's fields safe for writers outside them, such as `handleConnectSuccess` setting
+`LID`.
+
+Waiting in `Disconnect` for running handlers would not cover history sync's saves, and #1385 asked for that wait and
+was closed.
+---
+--- a/store/store.go
++++ b/store/store.go
+@@ -10,6 +10,7 @@ package store
+ import (
+ 	"context"
+ 	"errors"
++	"sync"
+ 	"time"
+ 
+ 	"github.com/google/uuid"
+@@ -254,6 +255,10 @@ type Device struct {
+ 	EventBuffer   EventBuffer
+ 	LIDs          LIDStore
+ 	Container     DeviceContainer
++
++	// saveLock orders Save and Delete: a save that runs as the device is deleted lands before the delete removes the
++	// row, or sees Deleted and writes nothing, so it never brings the row back.
++	saveLock sync.Mutex
+ }
+ 
+ func (device *Device) GetJID() types.JID {
+@@ -277,6 +282,8 @@ func (device *Device) GetLID() types.JID {
+ var ErrDeviceDeleted = errors.New("invalid use of deleted device")
+ 
+ func (device *Device) Save(ctx context.Context) error {
++	device.saveLock.Lock()
++	defer device.saveLock.Unlock()
+ 	if device.Deleted {
+ 		return ErrDeviceDeleted
+ 	}
+@@ -284,6 +291,8 @@ func (device *Device) Save(ctx context.Context) error {
+ }
+ 
+ func (device *Device) Delete(ctx context.Context) error {
++	device.saveLock.Lock()
++	defer device.saveLock.Unlock()
+ 	if device.Deleted {
+ 		return nil
+ 	}
