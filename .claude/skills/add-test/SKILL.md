@@ -43,6 +43,8 @@ description: Write a test of product code, named for the behaviour and placed by
      measures nothing (`core/store/store_bench_test.go#BenchmarkADeleteForEveryone` seeds what it deletes);
    - C21: send `sink.Sentinel` as the content; log to `sink.New(t)`, made before the server, so it is checked
      again once the server closes. Check each answer with `sink.FindSentinel`, the log with `sink.Clean(t, w, line)`.
+     Wait for any other line with `sink.Await(t, w, line)`, never a bare `<-w.Watch(line)`: a line that never comes
+     then fails the test, naming it, where the `-timeout` alarm would hang the package and name none.
 3. Go output the apps consume: a Go test writes it to `tools/cmd/codegen/testdata/<name>.txt` with `-update` (a case per
    line, its values in `EncodeHex`) and fails on drift; the apps' tests apply each case with their own code, never a Go
    copy of it. A vector only the apps check gets `name value` lines added by hand

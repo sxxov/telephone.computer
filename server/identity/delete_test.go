@@ -514,7 +514,7 @@ func TestADeletionThatCannotTruncateTheWALStillWaitsForTheBucket(t *testing.T) {
 			t.Errorf("DeleteAccount with a reader on the WAL = %v after %d waits for the bucket; want Unavailable, %v, "+
 				"after one", err, landing.CountCalls(), store.ErrNotScrubbed)
 		}
-		<-log.Watch(sink.FormatLine(slog.LevelError, store.NotScrubbed) + `,"err_class"`)
+		sink.Await(t, log, sink.FormatLine(slog.LevelError, store.NotScrubbed)+`,"err_class"`)
 		close(release)
 		reader.Wait()
 		if n, err := countHeld(f, ana); err != nil || n != 0 {

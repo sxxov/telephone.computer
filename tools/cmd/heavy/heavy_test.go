@@ -195,7 +195,7 @@ func TestAStoppedWaitExitsAtOnce(t *testing.T) {
 		out := &sink.Writer{}
 		code := make(chan int)
 		go func() { code <- Job{Slots: heavy, Out: out, Run: run}.RunInSlot(ctx, []string{"gradle"}, Options{}) }()
-		<-out.Watch("heavy: gradle waits for a slot")
+		sink.Await(t, out, "heavy: gradle waits for a slot")
 		stop(command.Stopped{Signal: syscall.SIGTERM})
 		if got := <-code; got != 128+int(syscall.SIGTERM) {
 			t.Fatalf("exit %d; want 143, as a shell reports SIGTERM:\n%s", got, out.String())

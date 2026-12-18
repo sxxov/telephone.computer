@@ -342,7 +342,7 @@ func TestTwoGatesQueue(t *testing.T) {
 	later := makeGate(r.Dir, nil, hold)
 	later.Out = waiting
 	go func() { codes <- later.Run([]string{"one"}, Options{}) }()
-	<-waiting.Watch("waiting for the machine lock, held by pid") // the second is blocked on the lock
+	sink.Await(t, waiting, "waiting for the machine lock, held by pid") // the second is blocked on the lock
 	close(release)
 	if a, b := <-codes, <-codes; a != 0 || b != 0 || overlapped.Load() != 0 {
 		t.Fatalf("codes %d %d, %d overlaps:\n%s\n%s", a, b, overlapped.Load(), first.String(), waiting.String())
@@ -367,7 +367,7 @@ func TestTheGateRunsItsStepsInAHeavySlot(t *testing.T) {
 	g.Out = waiting
 	code := make(chan int)
 	go func() { code <- g.Run([]string{"one"}, Options{}) }()
-	<-waiting.Watch("gate: waiting for a slot: all 1 held, by a builder's gradle")
+	sink.Await(t, waiting, "gate: waiting for a slot: all 1 held, by a builder's gradle")
 	if err := builder.Release(); err != nil {
 		t.Fatal(err)
 	}

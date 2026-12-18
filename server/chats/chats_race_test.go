@@ -100,7 +100,7 @@ func TestARestartRecoversAWindowWithOnlyItsTenantCommit(t *testing.T) {
 		if res, err := s.UploadWindow(ctx, upload(dinner, 0)); err != nil || res.GetPending() == nil {
 			t.Errorf("first upload = %v, %v; want pending", res, err)
 		}
-		<-log.Watch(sink.FormatLine(slog.LevelError, NotProcessed) + `,"err_class"`)
+		sink.Await(t, log, sink.FormatLine(slog.LevelError, NotProcessed)+`,"err_class"`)
 		close(release)
 		writes.Wait()
 		synctest.Wait()

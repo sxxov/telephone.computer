@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -188,6 +189,41 @@ func TestCleanWaitsForTheLinesThatProveItsSink(t *testing.T) {
 		Clean(t, w, "msg=served")
 		if waited := time.Since(start); waited != time.Second {
 			t.Errorf("Clean returned after %v; want it to wait the second until the line", waited)
+		}
+	})
+}
+
+// stopping is a T whose Fatalf, as a test's own does, ends the goroutine that calls it once it has kept the report.
+type stopping struct{ T }
+
+func (t *stopping) Fatalf(format string, args ...any) {
+	t.Errorf(format, args...)
+	runtime.Goexit()
+}
+
+// A line that never comes fails the test that waits for it, naming the line, before the -timeout alarm, which would
+// name none: here the second of two lines, in a bubble whose clock jumps to the bound once nothing else can run.
+func TestAwaitFailsALineThatNeverComesBeforeTheDeadline(t *testing.T) {
+	t.Parallel()
+	deadline, ok := readDeadline()
+	if !ok {
+		t.Skip("the run has no -timeout to bound the wait by")
+	}
+	synctest.Test(t, func(t *testing.T) {
+		test, w := &stopping{T{TB: t}}, &Writer{}
+		slog.New(slog.NewTextHandler(w, nil)).Info("served")
+		start, left := time.Now(), time.Until(deadline)
+		waited := make(chan struct{})
+		go func() {
+			defer close(waited)
+			Await(test, w, "msg=served", "msg=never written")
+		}()
+		<-waited
+		if got := test.End(); len(got) != 1 || !strings.Contains(got[0], "the log never held msg=never written,") {
+			t.Errorf("failed with %q; want the line that never came", got)
+		}
+		if waited := time.Since(start); waited != left/2 {
+			t.Errorf("Await failed after %v; want half the %v the test had left", waited, left)
 		}
 	})
 }

@@ -433,7 +433,7 @@ func TestARevisedTargetsFinishCheckpointsBeforeTheWindowAnswers(t *testing.T) {
 			res.GetSummary() != nil {
 			t.Fatalf("the revision with a reader on control.db's WAL = %v, %v; want a retry with no summary", res, err)
 		}
-		<-log.Watch(sink.FormatLine(slog.LevelError, store.NotScrubbed) + `,"err_class"`)
+		sink.Await(t, log, sink.FormatLine(slog.LevelError, store.NotScrubbed)+`,"err_class"`)
 		if err := errors.Join(tx.Rollback(), reader.Close()); err != nil {
 			t.Fatal(err)
 		}

@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"flag"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -21,6 +22,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // Sentinel stands for a user's raw content in a test: send it where content goes, and assert that no response, log
@@ -137,21 +139,60 @@ func New(t testing.TB) *Writer {
 	return w
 }
 
-// Clean fails t if w, made by New, holds the sentinel in any form FindSentinel finds. It first waits until w holds line
-// and each of more, lines the code under test logs on its way, which prove w is the sink it writes to: a log no line
-// proves could be anyone's. When the code under test must write nothing, the line may come from the server it runs in,
-// as the codec test's does from net/http, which logs a TLS handshake error to its ErrorLog. In a synctest bubble, a
-// line never written fails at once, as a deadlock. New's check, when t ends, covers what the code writes after Clean.
+// Clean fails t if w, made by New, holds the sentinel in any form FindSentinel finds. It first waits, as Await does,
+// until w holds line and each of more, lines the code under test logs on its way, which prove w is the sink it writes
+// to: a log no line proves could be anyone's. When the code under test must write nothing, the line may come from the
+// server it runs in, as the codec test's does from net/http, which logs a TLS handshake error to its ErrorLog. New's
+// check, when t ends, covers what the code writes after Clean.
 func Clean(t testing.TB, w *Writer, line string, more ...string) {
 	t.Helper()
 	if !w.checked {
 		t.Error("sink: Clean needs a log made by New, which checks it again when the test ends")
 		return
 	}
-	for _, l := range append([]string{line}, more...) {
-		<-w.Watch(l)
-	}
+	Await(t, w, line, more...)
 	clean(t, w, "the log holds the sentinel")
+}
+
+// Await waits until w holds line, then each of more. A line that has not come once half the time t has left has
+// passed fails t, naming it, and stops it: the -timeout alarm that would end the wait instead panics with the name of
+// the running test alone, and drops what it reported. A wait for a log line is never a run's long pole, so the other
+// half is left to t's cleanups, such as its server's Close, and to the package's other tests. A run with -timeout=0
+// waits as long as it takes. In a synctest bubble, whose clock jumps to the bound once every goroutine in it waits, a
+// line never written fails at once.
+func Await(t testing.TB, w *Writer, line string, more ...string) {
+	t.Helper()
+	var bound <-chan time.Time
+	if deadline, ok := readDeadline(); ok {
+		timer := time.NewTimer(time.Until(deadline) / 2)
+		defer timer.Stop()
+		bound = timer.C
+	}
+	for _, l := range append([]string{line}, more...) {
+		select {
+		case <-w.Watch(l):
+		case <-bound:
+			t.Fatalf("sink: the log never held %s, with half the time the test had left gone", l)
+		}
+	}
+}
+
+// started is when the test binary started, by the wall clock alone, so a synctest bubble's clock measures from it too.
+// Every package's init runs before the -timeout alarm starts, so a deadline counted from it comes a little early.
+var started = time.Now().Round(0)
+
+// readDeadline is when the test binary's -timeout alarm goes off, as testing.T's Deadline reports it, if it has one.
+// It is read from the flag, not from Deadline, which panics in a synctest bubble's test and which testing.TB lacks.
+func readDeadline() (deadline time.Time, ok bool) {
+	f := flag.Lookup("test.timeout")
+	if f == nil {
+		return time.Time{}, false
+	}
+	timeout, ok := f.Value.(flag.Getter).Get().(time.Duration)
+	if !ok || timeout <= 0 {
+		return time.Time{}, false
+	}
+	return started.Add(timeout), true
 }
 
 // CheckPrinted fails t if v, a value the code under test hands on, holds the sentinel printed by fmt's verbs or in the

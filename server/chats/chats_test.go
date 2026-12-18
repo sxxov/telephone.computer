@@ -392,7 +392,7 @@ func TestARestartBetweenTheTwoTransactionsAppliesTheReceipt(t *testing.T) {
 		if _, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0)); err != nil {
 			t.Fatal(err)
 		}
-		<-log.Watch(sink.FormatLine(slog.LevelError, NotProcessed) + `,"err_class"`)
+		sink.Await(t, log, sink.FormatLine(slog.LevelError, NotProcessed)+`,"err_class"`)
 	})
 	h := boot(t, dir, bucket)
 	ctx := h.signIn(t)

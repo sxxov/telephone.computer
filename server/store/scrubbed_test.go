@@ -50,7 +50,7 @@ func TestAnEraseThatCannotTruncateTheWALAnswersUnavailable(t *testing.T) {
 		if connect.CodeOf(err) != connect.CodeUnavailable || !errors.Is(err, store.ErrNotScrubbed) {
 			t.Fatalf("EraseScrubbed with a reader on the WAL = %v; want Unavailable, %v", err, store.ErrNotScrubbed)
 		}
-		<-log.Watch(sink.FormatLine(slog.LevelError, store.NotScrubbed) + `,"err_class"`)
+		sink.Await(t, log, sink.FormatLine(slog.LevelError, store.NotScrubbed)+`,"err_class"`)
 		var left int
 		if err := f.Read(ctx, func(tx *sql.Tx) error {
 			return tx.QueryRowContext(ctx, "SELECT count(*) FROM deletion_log").Scan(&left)

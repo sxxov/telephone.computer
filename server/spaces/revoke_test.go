@@ -348,7 +348,7 @@ func TestARevocationThatCannotTruncateTheWALAnswersUnavailable(t *testing.T) {
 					!errors.Is(err, store.ErrNotScrubbed) {
 					t.Fatalf("the call with a reader on the WAL = %v; want Unavailable, %v", err, store.ErrNotScrubbed)
 				}
-				<-sh.log.Watch(sink.FormatLine(slog.LevelError, store.NotScrubbed) + `,"err_class"`)
+				sink.Await(t, sh.log, sink.FormatLine(slog.LevelError, store.NotScrubbed)+`,"err_class"`)
 				if got := sh.listTargets(t); len(got) != 0 {
 					t.Errorf("the cache keeps the rows for %q; want none: the change stands", got)
 				}
