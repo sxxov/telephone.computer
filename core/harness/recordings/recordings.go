@@ -17,9 +17,15 @@ import (
 	"telephone.computer/core/replay/layout"
 )
 
+// JoinTestdata is a network's testdata folder under root, the core module's networks folder: its seed cases, and
+// what its tests make from them.
+func JoinTestdata(root, network string) string {
+	return filepath.Join(root, network, layout.Testdata)
+}
+
 // JoinPath is where a network's named seed case sits, under root, the core module's networks folder.
 func JoinPath(root, network, name string) string {
-	return filepath.Join(root, network, layout.Testdata, name, layout.CaseFile)
+	return filepath.Join(JoinTestdata(root, network), name, layout.CaseFile)
 }
 
 // FindRoot is the core module's networks folder, found from the test's working directory, which go test sets to its
@@ -84,7 +90,7 @@ func ListTestdata(t testing.TB) []string {
 
 // findTestdata are the testdata folders of every network under root, in lexical order.
 func findTestdata(root string) ([]string, error) {
-	return filepath.Glob(filepath.Join(root, "*", layout.Testdata))
+	return filepath.Glob(JoinTestdata(root, "*"))
 }
 
 // listRecordings are the recordings under every network's testdata under root, in lexical order, or an error when there

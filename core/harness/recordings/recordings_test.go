@@ -20,9 +20,9 @@ func TestEveryRecordingUnderANetworksTestdataIsACase(t *testing.T) {
 	root := t.TempDir()
 	listed := []string{
 		JoinPath(root, "instagram", "dm"),
-		filepath.Join(root, "whatsapp", layout.Testdata, "stray"+layout.Extension),
+		filepath.Join(JoinTestdata(root, "whatsapp"), "stray"+layout.Extension),
 		JoinPath(root, "whatsapp", "app-sends"),
-		filepath.Join(root, "whatsapp", layout.Testdata, "app-sends", "deeper", "again"+layout.Extension),
+		filepath.Join(JoinTestdata(root, "whatsapp"), "app-sends", "deeper", "again"+layout.Extension),
 	}
 	unlisted := []string{
 		JoinPath(root, "whatsapp", "app-sends") + layout.StampSuffix,
