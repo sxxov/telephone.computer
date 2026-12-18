@@ -57,37 +57,3 @@ func TestRules(t *testing.T) {
 		}
 	}
 }
-
-func TestCheckCgoReportsCOutsideTheAllowedPackages(t *testing.T) {
-	t.Parallel()
-	allowed := []string{"github.com/mattn/go-sqlite3", "go.mau.fi/webp"}
-	cgoFiles := []string{"binding.go"}
-	for _, tc := range []struct {
-		path     string
-		module   string
-		cgoFiles []string
-		want     []licence.CgoViolation
-	}{
-		{path: "runtime/cgo", cgoFiles: cgoFiles},
-		{path: "github.com/mattn/go-sqlite3", module: "github.com/mattn/go-sqlite3", cgoFiles: cgoFiles},
-		{path: "go.mau.fi/webp/internal/x", module: "go.mau.fi/webp", cgoFiles: cgoFiles},
-		{
-			path:     "example.com/newc",
-			module:   "example.com/newc",
-			cgoFiles: cgoFiles,
-			want:     []licence.CgoViolation{{Package: "example.com/newc"}},
-		},
-		{path: "example.com/pure", module: "example.com/pure"},
-	} {
-		t.Run(tc.path, func(t *testing.T) {
-			t.Parallel()
-			pkg := workspace.Package{ImportPath: tc.path, CgoFiles: tc.cgoFiles}
-			if tc.module != "" {
-				pkg.Module = &struct{ Path string }{Path: tc.module}
-			}
-			if got := licence.CheckCgo([]workspace.Package{pkg}, allowed); !slices.Equal(got, tc.want) {
-				t.Errorf("cgo violations: got %v, want %v", got, tc.want)
-			}
-		})
-	}
-}

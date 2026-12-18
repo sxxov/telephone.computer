@@ -20,13 +20,16 @@ import (
 
 // Package is one package of a build, as `go list -json` reports it. A package of the standard library has no Module.
 type Package struct {
-	ImportPath string
-	Module     *struct{ Path string }
-	CgoFiles   []string
+	ImportPath   string
+	Module       *struct{ Path string }
+	CgoFiles     []string
+	SysoFiles    []string
+	SwigFiles    []string
+	SwigCXXFiles []string
 }
 
 // PackageFields are Package's fields, as ListPackageArgs takes them.
-const PackageFields = "ImportPath,Module,CgoFiles"
+const PackageFields = "ImportPath,Module,CgoFiles,SysoFiles,SwigFiles,SwigCXXFiles"
 
 // ListPackageArgs returns the go command's arguments that list every package a build of patterns links, its exact
 // import graph for the target in the environment, with the packages their tests link when tests is set. It prints the

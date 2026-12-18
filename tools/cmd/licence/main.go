@@ -1,5 +1,5 @@
 // Command licence checks the server build (default ./server/...) for forbidden modules and the iOS and Android
-// core builds for C outside scope.Cgo. The -goos and -goarch flags change the server's target.
+// core builds for native code outside scope.Cgo. The -goos and -goarch flags change the server's target.
 //
 //	licence [-dry-run] [-verbose] [-yes] [-goos linux] [-goarch amd64] [patterns...]
 package main
@@ -29,22 +29,33 @@ func main() {
 		patterns = []string{"./server/..."}
 	}
 	env := workspace.Server.Extend("GOOS="+*goos, "GOARCH="+*goarch).Env
-	ctx := context.Background()
+	const appArch = "arm64"
+	var appBuilds []workspace.Build
+	for _, goos := range []string{"ios", "android"} {
+		appBuilds = append(appBuilds, workspace.Build{
+			Name:     goos + "/" + appArch,
+			Env:      workspace.Host.Extend("GOOS="+goos, "GOARCH="+appArch, "CGO_ENABLED=1").Env,
+			Patterns: []string{"./core/api"},
+		})
+	}
 	if *dryRun {
-		printListing(env, patterns...)
+		printListCommand(env, patterns...)
 		for _, rule := range licence.Server {
 			fmt.Printf("forbid %s (%s): %s\n", rule.Module, rule.Licence, rule.Why)
 		}
-		checkApps(ctx, true)
+		for _, build := range appBuilds {
+			printListCommand(build.Env, build.Patterns...)
+		}
 		for _, path := range scope.Cgo {
 			fmt.Println("allow C in", path)
 		}
 		return
 	}
-	os.Exit(max(checkServer(ctx, env, patterns, *verbose), checkApps(ctx, false)))
+	ctx := context.Background()
+	os.Exit(max(checkServer(ctx, env, patterns, *verbose), checkApps(ctx, appBuilds)))
 }
 
-func printListing(env []string, patterns ...string) {
+func printListCommand(env []string, patterns ...string) {
 	args := workspace.ListPackageArgs(workspace.PackageFields, false, false, patterns...)
 	fmt.Println(command.FormatLine(slices.Concat(env, []string{"go"}, args)...))
 }
@@ -74,25 +85,17 @@ func checkServer(ctx context.Context, env, patterns []string, verbose bool) int 
 	return 0
 }
 
-func checkApps(ctx context.Context, dryRun bool) int {
-	const goarch = "arm64"
-	const coreAPI = "./core/api"
+func checkApps(ctx context.Context, builds []workspace.Build) int {
 	status := 0
-	for _, goos := range []string{"ios", "android"} {
-		env := workspace.Host.Extend("GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=1").Env
-		if dryRun {
-			printListing(env, coreAPI)
-			continue
-		}
-		target := goos + "/" + goarch
-		packages, err := workspace.ListPackages(ctx, ".", env, false, coreAPI)
+	for _, build := range builds {
+		packages, err := workspace.ListPackages(ctx, ".", build.Env, false, build.Patterns...)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "%s: %v\n", target, err)
+			fmt.Fprintf(os.Stderr, "%s: %v\n", build.Name, err)
 			status = 2
 			continue
 		}
 		for _, violation := range licence.CheckCgo(packages, scope.Cgo) {
-			fmt.Fprintf(os.Stderr, "%s: %s\n", target, violation)
+			fmt.Fprintf(os.Stderr, "%s: %s\n", build.Name, violation)
 			status = max(status, 1)
 		}
 	}

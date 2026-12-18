@@ -1,6 +1,5 @@
-// Package licence checks what a build links against licence rules and checks the C the apps' build links.
-// The server's build links no GPL-family module: if it did, AGPL-3.0 §13 would oblige us to offer the server's
-// source to everyone who uses it over the network.
+// Package licence checks what a build links against licence rules. The server's build links no GPL-family module:
+// if it did, AGPL-3.0 §13 would oblige us to offer the server's source to everyone who uses it over the network.
 package licence
 
 import (
@@ -70,23 +69,4 @@ func matches(rule, module string) bool {
 		return strings.HasPrefix(module, rule)
 	}
 	return scope.IsWithin(module, rule)
-}
-
-// CgoViolation is a package of the apps' build that holds C no proposal admits.
-type CgoViolation struct{ Package string }
-
-func (v CgoViolation) String() string {
-	return fmt.Sprintf("%s holds C, which the apps take only by proposal: name it in scope.Cgo with its proposal", v.Package)
-}
-
-// CheckCgo returns every package outside the standard library that holds C and lies under none of allowed.
-func CheckCgo(packages []workspace.Package, allowed []string) []CgoViolation {
-	var violations []CgoViolation
-	for _, pkg := range packages {
-		if pkg.Module == nil || len(pkg.CgoFiles) == 0 || scope.IsUnder(pkg.ImportPath, allowed...) {
-			continue
-		}
-		violations = append(violations, CgoViolation{Package: pkg.ImportPath})
-	}
-	return violations
 }

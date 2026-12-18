@@ -174,8 +174,8 @@ var Validators = []string{
 	"buf.build/go/protovalidate", "github.com/bufbuild/protovalidate-go", "connectrpc.com/validate",
 }
 
-// Cgo are the packages of the apps' core build that may hold C, each by a proposal, since C reads any Go memory: the
-// core's own that lint.yml's place cgo lists, then the upstream ones.
+// Cgo are the packages of the apps' core build that may hold native code, each by a proposal, since native code can
+// read any Go memory: the core's own that lint.yml's place cgo lists, then the upstream ones.
 var Cgo = append(listPlacePackages("cgo"),
 	"github.com/mattn/go-sqlite3", // proposal 0037: the bundled SQLite engine
 	"go.mau.fi/webp",              // proposal 0026: libwebp's encoder, for a sticker the user sends
