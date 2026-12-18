@@ -75,13 +75,13 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         let app = Self.makeApp(page, in: variant)
         app.launch()
         let board = Catalogue.boards.contains { $0.name == page }
-        let scroll = app.scrollViews.firstMatch
         // A board's page not yet drawn would read as one that fits, and be audited only as far as it showed; a
-        // screen may have no scroll view, and then fits.
-        guard !board || scroll.waitForExistence(timeout: 60) else {
+        // screen may have no page, and then fits.
+        guard !board || app.scrollViews.firstMatch.waitForExistence(timeout: 60) else {
             throw AuditError.notDrawn
         }
-        try Self.waitUntilShown(board ? scroll : app.windows.firstMatch)
+        try Self.waitUntilShown(board ? app.scrollViews.firstMatch : app.windows.firstMatch)
+        let scroll = board ? app.scrollViews.firstMatch : try Self.findScreenPage(of: app)
         // The page's own scroll bar, which says how far down it is; a sample's own list has its own, further in.
         let bar = scroll.children(matching: .other)
             .matching(NSPredicate(format: "label BEGINSWITH %@", Self.scrollBarPrefix)).firstMatch
@@ -179,6 +179,15 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         guard page.wait(for: \.frame, toEqual: try readScreenBounds(), timeout: 60) else {
             throw AuditError.notShown(page.frame)
         }
+    }
+
+    /// A screen's page: its scroll view that spans the screen, the one AuditedScreen moves, or none, and then the
+    /// screen fits. A list inside the screen is part of what a screenful shows, as a sample's own list is on a board:
+    /// an open reply sheet's options at the largest text scroll in a room too short for a drag to page them.
+    @MainActor private static func findScreenPage(of app: XCUIApplication) throws -> XCUIElement {
+        let screen = try readScreenBounds()
+        return app.scrollViews.allElementsBoundByIndex.first { $0.frame == screen }
+            ?? app.scrollViews.matching(NSPredicate(value: false)).firstMatch
     }
 
     /// The runner shares the app's screen, and a page the app shows spans it.

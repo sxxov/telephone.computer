@@ -20,7 +20,7 @@ struct AuditedScreen: View {
         }
     }
 
-    /// Sets the page, the largest scroll view on the screen, to target points below its top, or to its end when that
+    /// Sets the page, the scroll view that spans the screen, to target points below its top, or to its end when that
     /// comes first. Returns where it stopped, below its top; 0 when the screen has no page.
     private static func movePage(to target: CGFloat) -> CGFloat {
         guard let page = findPage() else {
@@ -33,20 +33,23 @@ struct AuditedScreen: View {
         return stop - top
     }
 
-    /// The largest scroll view in the key window, the screen's page: a text view scrolls too, but is a field on it.
+    /// The scroll view that spans the key window, the screen's page, as the audit finds it: a list inside the screen,
+    /// as an open reply sheet's options, is part of what the screen shows, and a text view scrolls too, but is a field.
     private static func findPage() -> UIScrollView? {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        var unread: [UIView] = windows.filter(\.isKeyWindow)
-        var largest: UIScrollView?
+        guard let window = windows.first(where: \.isKeyWindow) else {
+            return nil
+        }
+        var unread: [UIView] = [window]
         while let view = unread.popLast() {
             unread += view.subviews
             guard let scroll = view as? UIScrollView, !(scroll is UITextView), !scroll.isHidden else {
                 continue
             }
-            if scroll.bounds.width * scroll.bounds.height > (largest.map { $0.bounds.width * $0.bounds.height } ?? 0) {
-                largest = scroll
+            if scroll.convert(scroll.bounds, to: window) == window.bounds {
+                return scroll
             }
         }
-        return largest
+        return nil
     }
 }
