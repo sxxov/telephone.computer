@@ -608,6 +608,13 @@ has `allowBackup="false"` and both backup rule files, held by `BackupRulesTest`.
   - (5) No L6 journey (no template until V3-09). The Simulator run, signed in with the dev provider against a local
     server: away 2 s and 75 s, the same process draws the inbox each time.
 
+- **V2-570 (ios-engineer, 2026-12-19): option (c) without a core constant, proposed for the chief architect.**
+  [Proposal 0058](../../docs/proposals/0058-a-background-without-a-deadline-asks-the-host-for-the-os-s-time.md):
+  `deadlineMargin` before its `stopBound` grace ends, a `Background` without a deadline asks the platform host once
+  for the deadline the OS states. iOS states one a second after the move, so the iPhone keeps the time iOS grants.
+  Android states none and keeps 6 s. It names the RFC, schema and Design words the decision applies, and the
+  owner's iPhone measurement, in O-27's session.
+
 ## Slices
 
 No recipe covers an app shell or a platform adaptor yet (V3-07). Where a slice names none, the RFC section it cites is
