@@ -6,7 +6,8 @@ limit time quotas". This changes how work is assigned, launched, reviewed and pa
 RFC, product decisions, source parity, commit order or checks. The legacy dispatcher stays paused by its local STOP
 file; its leases, hand-offs, verdicts and branches are kept. A suspended gate is not evidence of a product failure.
 
-The owner accepted the workflow review's implementation in this proposal. Use the [builder recipe](../../.claude/skills/carry-an-outcome/SKILL.md)
+On 2026-12-19 the owner requested “reify all of your suggestions into the workflow documented in this repository”
+so fresh sessions can follow it. Use the [builder recipe](../../.claude/skills/carry-an-outcome/SKILL.md)
 and the [custodian recipe](../../.claude/skills/coordinate-outcomes/SKILL.md) to apply it.
 
 ## The case

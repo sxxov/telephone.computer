@@ -8,29 +8,32 @@ description: Take over, resume or run delivery as custodian. Recover builders, w
 ## Steps
 
 1. Read `agents.md`, the manifesto, the team sections it names and `docs/proposals/0043-build-to-demonstrated-outcomes.md`.
-2. Reconcile branch and worktree state, active and finished agents, review and gate results, hand-offs, receipts and
-   plan changes against the actual revision. Use the recovery example below before acting on a stale status.
-3. Run `mise run t outcome` and each relevant `mise run t outcome <name>` from a clean code revision. Resolve
-   unclaimed inputs and use the first missing proof to select work, using the priority example below.
-4. Read live pacing under 0043 before each start. Continue the responsible builder where possible. For a new build,
-   use the reference prompt and give the builder the exact branch, commands and scope. Name the behaviour in the
-   assignment. Before sending, check that a builder finishing the first ticket knows which proof to pursue next.
-5. Route blockers and reviews from their receipts. Use the `start-conformance-review` recipe and verify required
-   specialist evidence and sign-offs on the revision before admitting a branch to the gate.
-6. After an intermediate merge, check the landed SHA and `git worktree list`. The gate can remove the merged
-   checkout or cherry-pick its commits. Continue the builder from the integrated revision in a usable worktree.
-   If the session cannot resume, transfer the same proof and hand-off. Never replay already integrated work.
-7. Update the existing outcome hand-off and report against the assigned behaviour with the pacing table. Batch
-   plan-only changes as specified in 0043.
+2. Reconcile active and finished builders, branches, worktrees, receipts, reviews, gates and plan edits against
+   the actual revision. Use the recovery examples in the brief reference for conflicting status.
+3. Find the hand-off named in each brief. If a brief is missing, inspect the main checkout's
+   `docs/scratch/dispatch/handoff/<name>.handoff.md` files for the branch and proof. Confirm ownership before reuse.
+4. Run `mise run t outcome` and each relevant `mise run t outcome <name>` from a clean code revision.
+5. Select the first missing proof in the live outcome order. Resolve unclaimed inputs against the proof they serve.
+6. Read live pacing under 0043 before each start.
+7. Continue the responsible builder when possible. For a new build, use the reference prompt with the behaviour,
+   branch, hand-off path, commands and scope. Check that the builder knows what to prove after the first ticket.
+8. Route reviews through the `start-conformance-review` recipe, including required specialist passes before the gate.
+9. After an intermediate merge, check the landed SHA and `git worktree list`. The gate can remove the checkout
+   or cherry-pick its commits.
+10. Continue the builder from the integrated revision in a usable worktree. If the session cannot resume,
+    transfer the same proof and hand-off. Never replay already integrated work.
+11. Update the hand-off in place and report the behaviour and pacing table using the reference format.
+12. Batch plan-only changes as specified in 0043.
 
 ## Reference
 
 - `tools/cmd/tickets/outcome.go#Plan.reportOutcome` defines what named preflight reads. `docs/plan.md` gives plan commands.
+- `tools/cmd/tickets/outcome.go#Plan.describeDependency` looks up ticket hand-offs only. Read the assignment's hand-off separately.
 - `tools/cmd/gate/gate.go#Gate.removeMerged` defines which checkouts survive a merge.
 - `.claude/skills/coordinate-outcomes/references/brief-and-handoff.md` gives the prompt and recovery and report examples.
-- `.claude/skills/coordinate-outcomes/references/next-proof.md` gives the refreshable priority example.
+- `.claude/skills/coordinate-outcomes/references/next-proof.md` illustrates how to distinguish proofs.
 
 ## Done when
 
-- Each active builder has a bounded proof, current evidence and next gap. The owner can see what ran, what blocks
-  which proof, who owns the next action and which decisions require the owner.
+- From each active brief, a successor can open the hand-off, locate the revision and evidence and name the next
+  command and responsible builder. The owner report identifies the demonstrated behaviour, gaps and owner actions.

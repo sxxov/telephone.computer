@@ -1,38 +1,41 @@
 ---
 name: start-conformance-review
-description: Route independent review before integration, including intermediate high-risk branches, delta re-checks, and the weekly sweep. Use as the delivery lead. To judge a branch, use the review-conformance recipe.
+description: Route independent review before integration, including intermediate high-risk branches, delta re-checks, and the weekly sweep. Use as the delivery lead. To judge a branch, use the `review-conformance` recipe.
 ---
 
 # Start a branch's review or the weekly sweep
 
 ## Steps
 
-1. Read `docs/proposals/0043-build-to-demonstrated-outcomes.md`. Pick the branch that clears the next proof blocker.
-   Use `mise run t drive` as a routing aid. Classify risks the paths cannot show and route custody to security.
-   Check explicit requirements as well. A plain `with` entry can name a consult, and the design can require a pass.
-   Identify required proofs and specialist passes from the design and Done when. Use step 5 if no code review applies.
-2. Confirm `git -C <worktree> status --short` is empty and capture `git -C <worktree> rev-parse HEAD`. Write the
-   review inputs in `<dir>`, excluding generated copies held by `mise run check:gen`:
+1. Pick the branch that clears the next proof blocker under `docs/proposals/0043-build-to-demonstrated-outcomes.md`.
+2. Identify the proofs and specialist passes required by the design and Done when. A `with` entry can mean a consult.
+3. Use `mise run t drive` to route review. Account for risks hidden from the paths. Custody goes to security.
+4. Verify a clean `git -C <worktree> status --short` and record `git -C <worktree> rev-parse HEAD`.
+   If no code review applies, go to step 10.
+5. Write the review inputs in `<dir>`, excluding generated copies held by `mise run check:gen`.
    `git diff main...<branch> --output=<dir>/<branch>.diff -- . ':!third_party/gen'`,
    `mise -C <worktree> run audit > <dir>/<branch>.audit 2>&1` and
    `git log --reverse --format=%h --name-only main..<branch> --output=<dir>/<branch>.commits -- . ':!third_party/gen'`.
-3. Send one independent code reviewer this prompt. For security add “Also judge custody: raw content, logs, secrets,
+6. Send one independent code reviewer this prompt. For security add “Also judge custody: raw content, logs, secrets,
    deletion.” Keep the author's report out of it.
-   > Run the review-conformance recipe. Revision: <SHA>. Diff: <file>. Commits: <file>. Audit: <file>.
+   > Run the `review-conformance` recipe. Revision: <SHA>. Diff: <file>. Commits: <file>. Audit: <file>.
    > Worktree: <path>. Kind of change: <recipe or RFC section>. In flight: <other diff paths, or none>.
    > Merge order: <branches, including this one>.
    > Verdict: <dir>/<branch>.verdict.
-4. Record a BLOCK with `mise run t verdict <id> <verdict file>` and return the path to the same builder. Resolve small
-   fixes together. Request one fresh independent delta verdict with the prior verdict, new revision and the fixes only
-   (`git diff <reviewed tip>..<branch> --output=<dir>/<branch>.r<n>.diff -- . ':!third_party/gen'`). Prompt:
-   “Run the review-conformance recipe. Re-check. Revision: <SHA>. Delta: <file>. Worktree: <path>. Prior verdict:
-   <file>. Verdict: <new verdict file>.” When a blocker remains, resolve it with the reviewer or ruling authority
-   and obtain the required disposition. Include the checked tip's audit and the affected commit list from step 2
-   when either changed. Skip re-checks for advisory changes alone.
-5. Verify the checks and any independent PASS, proof and specialist sign-off required for this branch's integration.
-   Gate when the single gate is free. Close the ticket with `mise run t done <id> <commit>` only when its Done when
-   holds. For an intermediate merge, keep the unfinished ticket in progress and return the landed revision,
-   receipt and next proof to the builder as in the `coordinate-outcomes` recipe.
+7. On BLOCK, return the verdict path to the same builder for grouped fixes. Record it with
+   `mise run t verdict <id> <verdict file>` for a ticket. Skip re-checks for advisory changes alone.
+8. For blocking fixes request one fresh independent re-check of
+   `git diff <reviewed tip>..<branch> --output=<dir>/<branch>.r<n>.diff -- . ':!third_party/gen'`.
+   Include the new audit and affected commit list from step 5 when either changed.
+   > Run the `review-conformance` recipe. Re-check. Revision: <SHA>. Delta: <file>. Worktree: <path>.
+   > Prior verdict: <file>. Verdict: <new verdict file>.
+9. Take any remaining blocker to the reviewer or ruling authority. Keep the branch out of the gate until resolved.
+10. Verify the checks and each required independent PASS, proof and specialist sign-off on the applicable revision.
+11. Gate when the single gate is free.
+12. Close a completed ticket with `mise run t done <id> <commit>` only when its Done when holds.
+    Keep unfinished tickets in progress.
+13. Return the landed revision, receipt and next proof to the builder after an intermediate merge
+    as in the `coordinate-outcomes` recipe.
 
 ## Weekly sweep
 
@@ -40,7 +43,7 @@ With `<from>` the last sweep's commit, write `mise run audit > <dir>/sweep.audit
 `git log --reverse --format=%h --name-only <from>..main --output=<dir>/sweep.commits`. For each changed domain in
 `core`, `server`, `shared`, `schema`, `tools`, `ios` and `android`, include its tests:
 `git diff <from>..main --output=<dir>/sweep-<d>.diff -- <d> ':!**/gen/**' ':!**/testdata/**'`.
-Use step 3's prompt with the main checkout, `In flight: none` and verdict `<dir>/sweep-<d>.verdict`. Bring the sweep
+Use step 6's prompt with the main checkout, `In flight: none` and verdict `<dir>/sweep-<d>.verdict`. Bring the sweep
 and outstanding PROPOSE and NIT lines to the steward pass for disposition.
 
 ## Reference
@@ -52,5 +55,6 @@ and outstanding PROPOSE and NIT lines to the steward pass for disposition.
 
 ## Done when
 
-- Every gate admission has its required evidence and passes at the applicable revision. Every reviewed fix has
-  its required delta disposition, and a remaining blocker stays open. The builder has the verdict path.
+- For each required review, the verdict file starts with `PASS` and the reviewed revision on separate lines.
+  An open block or missing required receipt keeps the branch out of the gate.
+- After an intermediate merge the builder can find the landed revision and next proof in the hand-off.
