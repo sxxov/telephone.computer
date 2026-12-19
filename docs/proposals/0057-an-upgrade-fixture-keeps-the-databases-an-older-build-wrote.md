@@ -1,8 +1,8 @@
 # 0057 · An upgrade fixture keeps the databases an older build wrote
 
 **Status.** Accepted by the chief architect, 2026-12-18, with amendments, which this text carries. The security
-engineer's decision on how a database is stamped is pending (V2-586). The fixture's commit merges only after that
-decision is built. **Author.** Mautrix engineer. **Ticket.** V2-585.
+engineer's decision is built (V2-586); its rulings are in `.claude/skills/record-a-replay-case/references/output.md`.
+**Author.** Mautrix engineer. **Ticket.** V2-585.
 
 ## Problem
 V2-585 proves that a phone keeps every chat, message, read position, timer and login across an upstream bump: a core
@@ -18,6 +18,8 @@ faithful input is the two SQLite files the older build wrote, `core.sqlite` and 
     (`recordings.JoinPath`), and a fixture is not one.
   - `<pins>` is the module and version that the build which wrote the fixture differs by from the bump after it, such
     as `mautrix-go-v0.33.0` or `whatsmeow-<revision>`, so two fixtures never share a name.
+  - The flow copies a fixture's databases by name (`storedFiles`), never its `data/` folder whole, so the stamps
+    beside them stay out of the core's data directory.
 - **How it is written.** The files come only from the test's own writer, `go test ./core/flows/upgrade
   -write-fixture=<pins>`, run in a detached checkout of the commit before a bump.
   - The writer links a core to the fake WhatsApp server and serves it only the stamped `phone-sends` and
@@ -31,17 +33,31 @@ faithful input is the two SQLite files the older build wrote, `core.sqlite` and 
   - the keys of a companion device that exists only in the fake server (noise, identity, signed prekey and 812
     one-time prekeys), which no WhatsApp server has seen.
 - **What the goldens show.** Each golden line is a path and a value. A text or bytes value shows as the first 12 hex
-  digits of its digest under a new `shared/digest` domain, `StoredValue`, never as the value. That way a golden holds
-  no content, yet still says whether each value read back unchanged.
+  digits of its digest under a new `shared/digest` domain, `StoredValue`, never as the value. That way a golden says
+  whether each value read back unchanged without repeating it.
+  - The digest hides nothing: an unkeyed digest of a short value is reversed by guessing. Twelve hex digits of
+    `digest.StoredValue` may sit only in an upgrade fixture's goldens, beside the stamped databases that hold the
+    values, in a fixture made only from stamped recordings. They are allowed because those values are reviewed test
+    data, not because the digest protects them (the security engineer's ruling 5).
+  - The domain is never used on a real account's value, at run time, or in a log, an error or a metric.
+  - `tools/lint/reimpl` holds the domain to that place. Its `checkSum` already holds every `digest.Sum` domain to
+    `shared/digest`'s constants. It also reports `digest.StoredValue` named outside the one package `lint.yml`'s
+    `reimpl` settings name for it, `core/flows/upgrade`, or in a file there that is not a test. The rule lands in
+    the fixture's commit, which declares the domain, so the domain is never in the tree unguarded.
 - **Provenance.** The commit that adds a fixture names, in its body:
   - the commit the fixture was written at;
   - that commit's mautrix-go, mautrix-whatsapp and whatsmeow versions, and `core/store`'s newest migration.
   The first fixture's older commit did not hold the writer, so its commit also says how the writer got into that
   checkout, and that `whatsapp.sqlite`'s bridgev2 version row reads 33.
-- **The stamp, not true today.** The sweep in `core/replay/review_test.go` holds all four files by their place. But
-  `HashForReview` refuses bytes that are not UTF-8, so no stamp can cover a `.sqlite` yet. How a database is stamped is
-  the security engineer's decision (V2-586). The fixture's commit merges only after that decision is built and all
-  four files pass the check it names.
+  - The fixture's databases are written only by replaying stamped recordings into the fake server, never from a real
+    account. The review cannot read text inside a compressed or encrypted blob, or outside a row in runs under four
+    characters, so this provenance covers them.
+- **The stamp.** The sweep in `core/replay/review_test.go` holds all four files by their place.
+  - `core/replay/cmd/review` shows each database row by row and stamps it over its exact bytes through
+    `ApproveReviewOutput`, the approval every output takes (V2-586).
+  - The fixture's commit carries all four files' stamps, written by `mise exec -- go run ./core/replay/cmd/review
+    -approve -reviewer security-engineer core/networks/whatsapp/testdata/upgrade/mautrix-go-v0.33.0`, with no
+    `-wal`, `-journal` or `-shm` beside a database.
 - **Later bumps.** A later bump that may move a store or its JSON writes a new fixture before the bump. Earlier
   fixtures stay, since a phone may skip versions. The owner decides when one is old enough that no phone in the field
   still holds its pins.
@@ -64,6 +80,8 @@ faithful input is the two SQLite files the older build wrote, `core.sqlite` and 
 - **Golden upkeep.** Some changes make the matching lines of older goldens miss: renaming or removing a field of the
   core's API, or an upstream rename of the Go field of a stored struct. That change edits those lines in every fixture
   by hand, never by writing a golden again at the current pins, and the edited goldens are stamped again.
+  Re-stamping after the hand edit takes one review of the fixture folder. Only the edited goldens wait, and their
+  diff must change paths alone.
 
 ## Considered
 - **A SQL dump restored at test time.** It is diffable. But it is SQLite's text rebuilt by our code, not the bytes the
