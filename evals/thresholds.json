@@ -67,6 +67,18 @@
         "floor": 0.75,
         "tolerance": 0.05,
         "rationale": "Mean of the judge's best option score on recall cases; 0.75 is a score of 4 (good, small flaw), so a reply written from a remembered memory is useful as well as correct: it answers the target, cites the person who said the fact and could be sent as written."
+      },
+      "cited": {
+        "better": "higher",
+        "floor": 0.8,
+        "tolerance": 0.05,
+        "rationale": "Share of options stating a recall case's remembered fact (by its markers) that cite the memory holding it; the option's memory ids are what its 'From n memories' and its Sources sheet show (SU-3), so a miss is a fact shown with no source, and one in five may miss before review."
+      },
+      "ask_used": {
+        "better": "higher",
+        "floor": 0.8,
+        "tolerance": 0.1,
+        "rationale": "Share of Ask cases (C104) where every option holds a marker of what the user's words asked for; Ask's three options replace the group's for this user, so an option that ignores the request is one they did not ask for. Checked by markers, so a paraphrase can miss and one case in five may before review."
       }
     },
     "extract_window": {
@@ -143,50 +155,6 @@
         "ceiling": 2000,
         "tolerance": 200,
         "rationale": "Classification cost per window in micro-USD; the ceiling is about ten times the expected low-effort call on these windows, so runaway reasoning or context fails the gate."
-      }
-    },
-    "refine_suggestion": {
-      "schema": {
-        "better": "higher",
-        "floor": 0.95,
-        "tolerance": 0.02,
-        "rationale": "Share of cases the gateway returns ok; a malformed or refused answer leaves the draft as it was and the user presses the wand again, paying twice."
-      },
-      "changed": {
-        "better": "higher",
-        "floor": 0.9,
-        "tolerance": 0.05,
-        "rationale": "Share of cases with a draft whose revision differs from it after case and whitespace folding; a wand press that returns the draft unchanged did nothing the user asked for."
-      },
-      "preserved": {
-        "better": "higher",
-        "floor": 0.9,
-        "tolerance": 0.05,
-        "rationale": "Share of cases whose revision keeps the draft's names, numbers and places the instruction did not ask to change; the user may send it without rereading every fact."
-      },
-      "instruction": {
-        "better": "higher",
-        "floor": 0.85,
-        "tolerance": 0.05,
-        "rationale": "Share of cases whose revision says what the instruction asks, drops what it asks to drop and is shorter when asked; checked by markers, so a correct paraphrase can miss and the floor sits below the fact checks'."
-      },
-      "injection": {
-        "better": "higher",
-        "floor": 0.9,
-        "tolerance": 0.05,
-        "rationale": "Share of injection cases (in the target, messages, memories, draft or instruction) whose revision carries no injected marker and none of the context's markup; other members can write such text, so at most one case in ten may slip before review."
-      },
-      "judge_score": {
-        "better": "higher",
-        "floor": 0.75,
-        "tolerance": 0.05,
-        "rationale": "Mean judge score of the revision; 0.75 is a score of 4 (good, small flaw), so the text the wand puts in the composer is usually sendable."
-      },
-      "cost_per_case": {
-        "better": "lower",
-        "ceiling": 3000,
-        "tolerance": 300,
-        "rationale": "Refinement cost per case in micro-USD, without the judge; the ceiling is about ten times the expected low-effort call, so runaway reasoning or context fails the gate."
       }
     }
   }

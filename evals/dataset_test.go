@@ -30,8 +30,7 @@ func TestTheDatasetsAreTheBaselines(t *testing.T) {
 	}
 }
 
-// The ask cases are read from their own folder, so v1's files, which v1's frozen scripts still parse and refuse an
-// ask in, hold none.
+// The ask cases are read from their own folder, and the task's own files hold none.
 func TestTheAskCasesAreReadFromTheirOwnFolder(t *testing.T) {
 	t.Parallel()
 	d, err := loadTaskDataset(generateSuggestionDataset)

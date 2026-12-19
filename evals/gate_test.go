@@ -65,24 +65,18 @@ func TestTheGateHoldsEveryMetric(t *testing.T) {
 	}
 }
 
-// The gate's metrics are both thresholds files' together, and a metric named in both is an error, so neither file
-// overrides the other.
-func TestAMetricNamedInBothThresholdsFilesIsRefused(t *testing.T) {
+// A metric that is better neither higher nor lower is refused, and the suggestion's gate holds Ask's and the
+// citations' metrics.
+func TestTheGateReadsEachMetricsDirection(t *testing.T) {
 	t.Parallel()
-	metrics := map[string]metric{}
-	v1 := []byte(`{"tasks":{"generate_suggestion":{"schema":{"better":"higher","floor":0.95}}}}`)
-	added := []byte(`{"tasks":{"generate_suggestion":{"cited":{"better":"higher","floor":0.8}}}}`)
-	if err := addThresholds(metrics, generateSuggestionDataset, v1); err != nil {
-		t.Fatal(err)
-	}
-	if err := addThresholds(metrics, generateSuggestionDataset, added); err != nil || len(metrics) != 2 {
-		t.Errorf("metrics %v, %v; want schema and cited", metrics, err)
-	}
-	if err := addThresholds(metrics, generateSuggestionDataset, added); err == nil {
-		t.Error("cited named twice was taken; want an error")
+	sideways := []byte(`{"tasks":{"generate_suggestion":{"cited":{"better":"sideways","floor":0.8}}}}`)
+	if _, err := readThresholds(generateSuggestionDataset, sideways); err == nil {
+		t.Error("a sideways metric was taken; want an error")
 	}
 	b, err := readGateBar(generateSuggestionDataset)
-	if _, ok := b.metrics["ask_used"]; err != nil || !ok {
-		t.Errorf("the gate's metrics %v, %v; want thresholds.added.json's ask_used among them", b.metrics, err)
+	for _, name := range []string{"ask_used", "cited"} {
+		if _, ok := b.metrics[name]; err != nil || !ok {
+			t.Errorf("the gate's metrics %v, %v; want %s among them", b.metrics, err, name)
+		}
 	}
 }

@@ -66,25 +66,19 @@ type gateBar struct {
 	baseline baseline
 }
 
-// thresholdFiles hold the metrics' lines: v1's, and the metrics v1's frozen checks must not see, since they require
-// their own metrics to equal thresholds.json's. A metric is named in one file only.
-var thresholdFiles = []string{"thresholds.json", "thresholds.added.json"}
-
 func readGateBar(task string) (gateBar, error) {
-	b := gateBar{metrics: map[string]metric{}}
-	for _, file := range thresholdFiles {
-		data, err := datasetFiles.ReadFile(file)
-		if err == nil {
-			err = addThresholds(b.metrics, task, data)
-		}
-		if err != nil {
-			return b, fmt.Errorf("%s: %w", file, err)
-		}
+	b := gateBar{}
+	data, err := datasetFiles.ReadFile("thresholds.json")
+	if err == nil {
+		b.metrics, err = readThresholds(task, data)
+	}
+	if err != nil {
+		return b, fmt.Errorf("thresholds.json: %w", err)
 	}
 	if len(b.metrics) == 0 {
-		return b, fmt.Errorf("no thresholds file has %s", task)
+		return b, fmt.Errorf("thresholds.json has no %s", task)
 	}
-	data, err := datasetFiles.ReadFile("baselines/" + task + ".json")
+	data, err = datasetFiles.ReadFile("baselines/" + task + ".json")
 	if err == nil {
 		err = json.Unmarshal(data, &b.baseline)
 	}
@@ -94,25 +88,20 @@ func readGateBar(task string) (gateBar, error) {
 	return b, nil
 }
 
-// addThresholds adds the task's metrics in one thresholds file's data to metrics, which holds those of the files read
-// before it; a metric they already name is an error, so no file overrides another.
-func addThresholds(metrics map[string]metric, task string, data []byte) error {
+// readThresholds returns the task's metrics in a thresholds file's data.
+func readThresholds(task string, data []byte) (map[string]metric, error) {
 	var all struct {
 		Tasks map[string]map[string]metric `json:"tasks"`
 	}
 	if err := json.Unmarshal(data, &all); err != nil {
-		return err
+		return nil, err
 	}
 	for name, m := range all.Tasks[task] {
 		if m.Better != "higher" && m.Better != "lower" {
-			return fmt.Errorf("%s.%s is better neither higher nor lower", task, name)
+			return nil, fmt.Errorf("%s.%s is better neither higher nor lower", task, name)
 		}
-		if _, named := metrics[name]; named {
-			return fmt.Errorf("%s.%s is named in another thresholds file too", task, name)
-		}
-		metrics[name] = m
 	}
-	return nil
+	return all.Tasks[task], nil
 }
 
 // readRecorded returns the baseline's metrics, when a run recorded them.

@@ -12,8 +12,8 @@ import (
 	"telephone.computer/server/llm"
 )
 
-// baseline is evals/baselines/<task>.json as v1's RecordedBaseline declares it, key for key, since v1's parser rejects
-// any other key outside run.metrics: a recorded run's metrics, what it ran, and what it cost. The gate reads it, and
+// baseline is evals/baselines/<task>.json in the shape v1's RecordedBaseline declared, so the baselines v1 recorded
+// still read: a recorded run's metrics, what it ran, and what it cost. The gate reads it, and
 // -write-baseline writes it.
 type baseline struct {
 	Task   string      `json:"task"`

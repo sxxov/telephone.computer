@@ -19,11 +19,10 @@ import (
 //go:embed thresholds.json baselines/extract_window.json baselines/classify_replyability.json
 //go:embed baselines/generate_suggestion.json
 //go:embed datasets/extract_window/*.jsonl datasets/classify_replyability/*.jsonl
-//go:embed datasets/generate_suggestion/*.jsonl datasets/generate_suggestion/ask/*.jsonl thresholds.added.json
+//go:embed datasets/generate_suggestion/*.jsonl datasets/generate_suggestion/ask/*.jsonl
 var datasetFiles embed.FS
 
-// The tasks the runner evaluates: the pipeline's two calls and the suggestion's. refine_suggestion stays v1's: the
-// product has no wand (C104).
+// The tasks the runner evaluates: the pipeline's two calls and the suggestion's.
 const (
 	extractWindowDataset        = "extract_window"
 	classifyReplyabilityDataset = "classify_replyability"
@@ -33,8 +32,8 @@ const (
 // taskDatasets names the tasks for -task and its errors.
 const taskDatasets = extractWindowDataset + ", " + classifyReplyabilityDataset + " or " + generateSuggestionDataset
 
-// listDatasetFolders is the folders under datasets/<task> that hold a task's files, one per language each: v1's own, and
-// the ask cases' folder, which v1's scripts never open, so v1's frozen checks keep reading only the cases they know.
+// listDatasetFolders is the folders under datasets/<task> that hold a task's files, one per language each: the task's
+// own, and the suggestion's ask cases' folder.
 func listDatasetFolders(task string) []string {
 	if task == generateSuggestionDataset {
 		return []string{"", "ask/"}
