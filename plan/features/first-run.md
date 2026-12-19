@@ -91,7 +91,7 @@ in 906bfdac7).
   progress row.
 - The mock-ups (`docs/research/2026-10-17T00-14-12.ui-mockups/screens/FTUE01`…`FTUE11`) guide content and flow (NF-5).
 
-**v1 (frozen; read, never copied).**
+**v1 (archived; read, never copied).**
 - `packages/client/messenger/src/features/auth/first-run.ts` has eight steps, an entry rule and a record per account.
 - About 3.3k lines of Go setup checklist sit under `connector-runtime/go/sync/setup*.go` and `mobile/setup.go`: a
   reconciler with backoff, attempts and per-fact counts as JSON. Most of what it retried, the owners already retried.
@@ -476,7 +476,6 @@ the recipe. Core services follow `add-core-service`. Tests follow `add-test`, fa
 `add-snapshot-test` and end on the art director's pass. Every slice reads this file's Design first.
 
 What no slice changes:
-- frozen `packages/`;
 - `linking`'s `AccountService`;
 - `schema/api`, except slice 7's four reserved values (ruled);
 - New Space's screens, calls and copy (slice 15 only lets its caller name its end);

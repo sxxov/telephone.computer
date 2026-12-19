@@ -129,8 +129,9 @@ There is no conversation screen, so nothing draws them with data (`conversation`
   - judge_best 0.98, judge_mean 0.92 and distinctness 0.60;
   - injection 1.0, context_used 1.0 and recall_search 0.92;
   - 82 micro-USD a case.
-- Its grader (`evals/graders/suggestions.ts`) and its judge prompt are v1's, and v1's `scripts/eval*.ts` read them.
-- `refine_suggestion` (the wand) has a dataset, thresholds and a baseline.
+- Its grader is `evals/suggestion.go`, ported from v1's `evals/graders/suggestions.ts` (V2-376), and its judge
+  prompt is v1's, byte for byte.
+- `refine_suggestion` (the wand) left with v1 (V5-03): no dataset, thresholds or baseline remain.
 
 **Boundaries.**
 - `conversation` (chat-ux-engineer) owns the timeline and the composer. The inline group and the sheet enter through
@@ -332,6 +333,7 @@ There is no conversation screen, so nothing draws them with data (`conversation`
       - (2) v1's eval scripts and tests are retired now instead of at V5-03. v1 is frozen, so the delivery lead or the
         owner decides.
       - (3) v1's schema is widened. That is a v1 edit outside its allowed fixes, so no.
+    - Resolved (V5-03, 2026-12-19): v1's eval scripts and tests left the tree, so v1 refuses nothing now.
     - The ten ask cases and the thresholds (cited, ask_used, recall_search's new rationale) are uncommitted, in the main
       checkout's `docs/scratch/dispatch/V2-380-ask-cases-and-thresholds.patch`. The baseline is not re-recorded,
       since it is bound to the dataset's digest.
@@ -425,6 +427,9 @@ There is no conversation screen, so nothing draws them with data (`conversation`
          tests on `calendar`, which are the e2e extraction dry run and the thresholds unit test's baseline test.
          - If any other v1 test fails, stop and write it here.
          - Main's failures are not this branch's concern.
+       - Done (V5-03, 2026-12-19): `thresholds.added.json` folded into `thresholds.json`, and the gate reads that file
+         alone. The `ask/` folder stays, since the dataset's digest covers it as laid out. `bun tc gate` is gone with
+         v1, so no slice runs it.
   - **Run 2 meets every bar (memory-ai-engineer, 2026-12-14).**
     - Run 20261213T212636Z: prompt 876619ac2397, dataset 2144f0bf928c, 145 cases, built on the three rulings. It cost
       US$0.041884 and is the recorded baseline. Its log is `V2-380-eval-run-2.log` beside run 1's.
@@ -594,7 +599,7 @@ There is no conversation screen, so nothing draws them with data (`conversation`
       must grow (RFC §7.5);
     - Ask becomes an optional `ask` input of the same prompt, with cases converted from `refine_suggestion`'s
       instructions without their drafts.
-  - The Go runner never gets a refine task. The refine files go with v1's eval scripts at V5-03.
+  - The Go runner never gets a refine task. The refine files went with v1's eval scripts (V5-03).
   - Slices 2 and 3.
 - **The paid eval runs cited the wrong decision.** This file and the role file cite C92 for paid runs, but today's
   `docs/decisions.md` C92 is only "no polling". The owner's C92 of 2026-10-06 also said "Paid AI functionality testing
@@ -1044,8 +1049,8 @@ reason under it. The numbers are names other files cite, so they never change; t
      metrics and its cost. The gate compares a mean over the cases left in with v1's over all 135, which v1 ran with the
      context tools; v1's baseline keeps no per-case scores, so this is the nearest like for like, and slice 3 reads it
      so. If that run still misses, make no third run: stop and put its per-case scores here. The baseline is
-     re-recorded only if the runner requires the prompt revision to match. If it does, then run `bun tc gate`, since
-     v1's scripts read the same file. If that fails, stop and say so here.
+     re-recorded only if the runner requires the prompt revision to match. (Then `bun tc gate` too, while v1's
+     scripts read the same file; they left with v1, V5-03.)
    - Must not: change a threshold, add a refine task, or edit `refine_suggestion`'s files.
    - Needs slice 1.
 3. **Options cite their memories, Ask is an input, and the eval serves the search tool.** **V2-380**,
@@ -1071,11 +1076,11 @@ reason under it. The numbers are names other files cite, so they never change; t
      v1's shape with v1's keys alone. The new cases are:
      - `ask` cases in all three languages, from `refine_suggestion`'s instructions without their drafts;
      - an injection case inside `ask`.
-     Then `bun tc gate` must report the same failures as main and no more. If another fails, stop and say so here. No
-     v1 file changes.
+     Then `bun tc gate` had to report the same failures as main and no more, and no v1 file changed. (v1 left the
+     tree afterwards, V5-03.)
    - A new metric, `cited`: the share of options stating a recall fact that cite that fact's memory. It and
-     `ask_used` get thresholds in `evals/thresholds.added.json`, which v1 does not read, with rationales written as
-     the others are.
+     `ask_used` get thresholds, with rationales written as the others are (in `evals/thresholds.added.json` while
+     v1 read `thresholds.json`; folded into it by V5-03).
    - The re-recording is a paid run under slice 2's cap.
    - Done when:
      - unit tests over the OpenAI stub show that the first call sends `tool_choice` "required" and later calls do not,

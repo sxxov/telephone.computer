@@ -96,7 +96,7 @@ V2-222) built it.
 - `ios/App/TelephoneApp.swift` and Android's `MainActivity` show `ChatsScreen()`.
 - `app-lifecycle`'s slices 1 and 4 add the core, the host (keychain, Keystore) and a root view gated on `Start`.
 - No provider SDK, URL scheme, entitlement or sign-in screen exists on either platform.
-- v1's screen (`packages/client/messenger/src/ui/patterns/SignInProviders.tsx`, frozen) has the approved words:
+- v1's screen (`packages/client/messenger/src/ui/patterns/SignInProviders.tsx`, archived) has the approved words:
   - "By continuing you agree to the Terms of Service and Privacy Policy." (both pages as links);
   - "Signing in…", drawn in the terms line's place so the buttons never move (C146).
 

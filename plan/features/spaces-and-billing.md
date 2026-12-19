@@ -143,7 +143,7 @@ As built on main at 137ea1724, by layer; since then only V2-239 (the core's read
   `android/feature` only `chats` and `conversation`.
 - `schema/routes/v1/routes.proto` has only `Chats` and `Conversation`; each app's route switch is `RouteStack`.
 
-**v1 (frozen, for reference).**
+**v1 (archived, for reference).**
 - The creation flow was seven screens: welcome, chats, details, invite, plan, All Plans and Your Gift
   (`packages/client/messenger/src/features/groups/steps.ts`).
 - The owner saw it as mock-up v5 (`docs/research/2026-10-17T00-14-12.ui-mockups/screens/NewWorkspace0-4`, `Plans`).

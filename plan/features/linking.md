@@ -107,7 +107,7 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
 - Neither app has linking code.
 - `ios/App/TelephoneApp.swift` and `android/app/.../MainActivity.kt` open the chats screen and create no core.
 - Only the generated clients (`Account.swift`, `Account.kt`) know the service.
-- The kept v1 platform code (RFC §6.6) sits in frozen `packages/`:
+- The kept v1 platform code (RFC §6.6) sits on the archive branch, under `packages/`:
   - `pairing-widget/PairingCodeLiveActivity.swift`
   - `connector-runtime/ios/PairingCode*.swift`
   - `MetaLoginCookies.swift`
@@ -762,7 +762,7 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
 Each slice opens this file first.
 
 What no slice changes:
-- Frozen `packages/`. Kept v1 code is copied, never edited.
+- Kept v1 code is copied from the archive branch, never restored as v1.
 - The in-memory-only rule for link steps and values (RFC §5.3, V2-31).
 - Any file outside the slice's list, unless it says so here.
 

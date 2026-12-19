@@ -13,8 +13,5 @@
   "require": {
     "docs/architecture.md": "# "
   },
-  "reject": {
-    "package.json": "\"workspaces\""
-  },
   "tasks": ["check", "gate"]
 }

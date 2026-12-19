@@ -140,7 +140,7 @@ meets today, then what upstream offers. The target is under What is wrong and Sl
   effect. With it on, bridgev2 requires every portal key to name its receiving login (`portal.go:228`).
   `core/bridge/build.go#BuildConfig` leaves it off.
 
-**v1 (frozen) ran both networks** on mautrix-meta v0.2609.0 (`packages/client/messenger/modules/connector-runtime/go/
+**v1 (archived) ran both networks** on mautrix-meta v0.2609.0 (`packages/client/messenger/modules/connector-runtime/go/
 mobile/platform_policy.go:94-108`). Its tests are the repo's only Meta knowledge earned on a device:
 - a bloks panic in the password login (`bloks_nil_test.go:10`);
 - Instagram refuses a photo's caption where Messenger takes one (`send_meta_test.go:546`);
@@ -356,7 +356,6 @@ mobile/platform_policy.go:94-108`). Its tests are the repo's only Meta knowledge
 ## Slices
 
 What no slice changes:
-- frozen `packages/`;
 - the in-memory-only rule for link steps and values;
 - RFC §5.3's rules: no `DangerousInternals`, no SQL on upstream tables, no transport interception, and protocol clients
   only in `core/networks`;

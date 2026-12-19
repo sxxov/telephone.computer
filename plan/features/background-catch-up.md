@@ -87,7 +87,7 @@ Slice 6 measures what can be measured before then.
   - no WorkManager dependency in `android/`.
   - v1's iOS app had no background task either. v1's Android
     `packages/client/messenger/modules/connector-runtime/android/.../BackgroundSync.kt` is the reference for a worker:
-    unique work, a network constraint, and `onStopped` ending the drain. It is frozen.
+    unique work, a network constraint, and `onStopped` ending the drain. It is on the archive branch.
 
 **The design this file commits to.**
 

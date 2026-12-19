@@ -519,7 +519,8 @@ below say so, and the rest is unchanged.
     `expect.calendar` is still in every dataset (decoded, unread), so a grader could check that each expected date
     appears in some memory's content, with no added midnight or zone, and change no dataset. That needs a threshold
     and a paid run; I would card it after G1.
-  - Left: v1's frozen tests read the same `evals/thresholds.json`. `tests/scripts/eval-thresholds.unit.test.ts:128`
+  - Resolved (V5-03, 2026-12-19): v1's eval tests left the tree with v1, so nothing red remains. What was
+    left: v1's frozen tests read the same `evals/thresholds.json`. `tests/scripts/eval-thresholds.unit.test.ts:128`
     (baseline keys equal threshold keys; v1's baseline keeps `calendar`) and `tests/scripts/eval.e2e.test.ts:137,143`
     ("FAIL calendar") now fail under `bun test`. `mise run check` and `mise run gate` do not run them, but
     `bun tc gate` does, and V1-14 and V1-16 (in progress) need it to pass. Their builders will meet these two red
@@ -527,8 +528,10 @@ below say so, and the rest is unchanged.
     v1, so it is the delivery lead's call. `bun run eval` itself gates `extract_window` without `calendar`, which is
     right.
 - **The evals hold two tasks that are not this feature's.**
-  - `thresholds.json` keeps `generate_suggestion` and `refine_suggestion`, graded only by v1's TypeScript
-    (`evals/graders/*.ts`, frozen).
+  - Resolved (V5-03, 2026-12-19): `generate_suggestion` is graded in Go (`evals/suggestion.go`, V2-376), and
+    `refine_suggestion`'s dataset, baseline and thresholds left with v1's TypeScript graders. What was noted:
+    `thresholds.json` kept `generate_suggestion` and `refine_suggestion`, graded only by v1's TypeScript
+    (`evals/graders/*.ts`).
   - `refine_suggestion` grades the wand that SU-3 removed, and `generate_suggestion`'s `context_used` measures context
     tools that C32 deleted.
   - These are for `suggestions`' design session to delete or port. Noted here because I own `evals/`.
