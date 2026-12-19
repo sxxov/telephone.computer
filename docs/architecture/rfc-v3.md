@@ -1780,7 +1780,8 @@ in-session, deleted once landed.
 | `docs/plan.md` | how to use the tickets, the standing duties and the sprints; each ticket is a file in `plan/tickets/` (≤ 12 lines, no file lists), changed by `mise run t`, and a done ticket is closed with its commit (proposal 0017) | plan064 (61k words), the ledger (98.5k), `ui-library-ledger` |
 | `docs/research/` | dated, as today | — |
 
-- **History** goes to the git tag `archive/2026-11`, then out of the tree.
+- **History** goes to the git tag `archive/2026-11`, then out of the tree. v1's code is on the branch
+  `archive/react-native-stack` (proposal 0059).
 - **Task ids** (`P3-08`, `UL-71`, `AD5-9`) are banned from code and test titles. Decision ids are allowed only where
   code enforces that product rule.
 - **"Record …" commits end.** The commit body is the record.
@@ -1910,7 +1911,8 @@ walkthroughs, not code volume. As an indication only, expect about two months of
 **Phase 5: cutover and deletion.**
 - Ship on the existing bundle ids, with keychain service names kept. Users pair again.
 - Retire staging v2 (Fly apps, Turso databases) with the owner's go-ahead.
-- Delete `packages/`, `tests/`, `scripts/`, `tooling/`, the Bun workspace and the TS configs.
+- v1 (`packages/`, `tests/`, `scripts/`, `tooling/`, `patches/`, the Bun workspace and the TS configs) left the tree
+  before cutover, since nothing shipped it (proposal 0059). It is read from the branch `archive/react-native-stack`.
 
 **Phase 6: Instagram and Messenger to first-class parity, then more networks** (after WhatsApp v1, D6).
 - They run on the same Matrix side, link steps, capabilities and UI from day one, and their replay canaries run from
