@@ -22,6 +22,15 @@ func Cursor(id, name string) string {
 		Sum(Domain(name), id) // want `passes digest.Sum a domain not declared in shared/digest`
 }
 
+// Row hashes a stored value under the domain only an upgrade fixture's goldens may show, at run time, and names it
+// qualified, dot-imported and as a value.
+func Row(stored string) string {
+	return digest.Sum(digest.StoredValue, stored) + // want `names digest.StoredValue outside core/flows/upgrade's tests`
+		Sum(StoredValue, stored) // want `names digest.StoredValue outside core/flows/upgrade's tests`
+}
+
+var rowDomain = digest.StoredValue // want `names digest.StoredValue outside core/flows/upgrade's tests`
+
 // sum could be called with any domain.
 var sum = digest.Sum // want `takes digest.Sum as a value`
 

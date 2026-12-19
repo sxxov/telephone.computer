@@ -2,7 +2,8 @@
 // shared module's review), in core/, server/ and shared/: hashing with crypto/sha256 outside a signature check, chat
 // or window keys, versioned digest domains and digest.Sum domains that are not shared/digest's constants, the search
 // tokenizer, the shared bounds, and redaction. Each rule exempts only the package that owns what it guards (RFC 8.4),
-// so an owner is never counted for being itself and a sibling in shared/ is counted like the core.
+// so an owner is never counted for being itself and a sibling in shared/ is counted like the core. It also counts
+// digest.StoredValue named anywhere but the tests of the one package that writes upgrade fixtures' goldens.
 package reimpl
 
 import (
@@ -27,28 +28,36 @@ var Analyzer = scope.ConfineMetric(&analysis.Analyzer{
 	Run:  run,
 })
 
-// ownership is lint.yml's settings for the metric: the owners, one package each (RFC 8.4), and the harness whose probe
-// stands up an index over the tokenizer, for the tokenizer's own tests. shared/sensitive's is scope.Sensitive.
+// ownership is lint.yml's settings for the metric: the owners, one package each (RFC 8.4), the harness whose probe
+// stands up an index over the tokenizer, for the tokenizer's own tests, and the package whose tests may name
+// digest.StoredValue. shared/sensitive's is scope.Sensitive.
 type ownership struct {
-	Canon     scope.Package `yaml:"canon"`
-	Digest    scope.Package `yaml:"digest"`
-	Tokenizer scope.Package `yaml:"tokenizer"`
-	Rebuild   scope.Package `yaml:"rebuild"`
-	Window    scope.Package `yaml:"window"`
-	Templates scope.Package `yaml:"templates"`
+	Canon       scope.Package `yaml:"canon"`
+	Digest      scope.Package `yaml:"digest"`
+	Tokenizer   scope.Package `yaml:"tokenizer"`
+	Rebuild     scope.Package `yaml:"rebuild"`
+	Window      scope.Package `yaml:"window"`
+	Templates   scope.Package `yaml:"templates"`
+	StoredValue scope.Package `yaml:"stored-value"`
 }
 
 var owners = scope.ReadSettings[ownership](scope.Lint.Audit, "reimpl")
 
 // The owners' import paths, as the metric compares them.
 var (
-	canonPkg     = string(owners.Canon)
-	digestPkg    = string(owners.Digest)
-	tokenizerPkg = string(owners.Tokenizer)
-	rebuildPkg   = string(owners.Rebuild)
-	windowPkg    = string(owners.Window)
-	templatesPkg = string(owners.Templates)
+	canonPkg       = string(owners.Canon)
+	digestPkg      = string(owners.Digest)
+	tokenizerPkg   = string(owners.Tokenizer)
+	rebuildPkg     = string(owners.Rebuild)
+	windowPkg      = string(owners.Window)
+	templatesPkg   = string(owners.Templates)
+	storedValuePkg = string(owners.StoredValue)
 )
+
+// storedValue is the name of shared/digest's domain for a value a phone stored. An unkeyed digest of a short value is
+// reversed by guessing, so it may sit only in an upgrade fixture's goldens, beside the stamped databases holding the
+// values, and never at run time (proposal 0057).
+const storedValue = "StoredValue"
 
 // Bounds are shared's exported integer constants, by name, each with the package that declares it; a test keeps the
 // map equal to shared's.
@@ -93,17 +102,25 @@ func run(pass *analysis.Pass) (any, error) {
 		for _, decl := range file.Decls {
 			checkDecl(pass, decl)
 		}
-		ast.Inspect(file, func(node ast.Node) bool { return checkNode(pass, node, judged) })
+		test := scope.IsTestFile(pass, file)
+		ast.Inspect(file, func(node ast.Node) bool { return checkNode(pass, node, judged, test) })
 	}
 	return nil, nil
 }
 
-// checkSum reports a digest.Sum domain that is not a Domain constant of shared/digest, and digest.Sum taken as a
-// value, which could be called with any domain. It marks the nodes it judged, so the versioned-literal rule does not
-// count a literal domain twice.
-func checkSum(pass *analysis.Pass, node ast.Node, judged map[ast.Node]bool) {
+// checkSum reports a digest.Sum domain that is not a Domain constant of shared/digest, digest.Sum taken as a value,
+// which could be called with any domain, and digest.StoredValue named outside the tests of the package lint.yml's
+// stored-value names, test telling whether node's file is a test. It marks the nodes it judged, so the
+// versioned-literal rule does not count a literal domain twice.
+func checkSum(pass *analysis.Pass, node ast.Node, judged map[ast.Node]bool, test bool) {
 	if scope.IsUnder(pass.Pkg.Path(), digestPkg) {
 		return
+	}
+	if ident, ok := node.(*ast.Ident); ok && isStoredValue(pass, ident) &&
+		(!test || !scope.IsUnder(pass.Pkg.Path(), storedValuePkg)) {
+		pass.Reportf(ident.Pos(), "names digest.StoredValue outside %s's tests: a stored value's digest may sit "+
+			"only in an upgrade fixture's goldens, beside the stamped databases holding the values (proposal 0057)",
+			scope.ShortenPath(storedValuePkg))
 	}
 	switch node := node.(type) {
 	case *ast.CallExpr:
@@ -126,6 +143,12 @@ func checkSum(pass *analysis.Pass, node ast.Node, judged map[ast.Node]bool) {
 func isSum(pass *analysis.Pass, ident *ast.Ident) bool {
 	fn, ok := pass.TypesInfo.Uses[ident].(*types.Func)
 	return ok && fn.FullName() == digestSum
+}
+
+// isStoredValue reports whether ident names shared/digest's StoredValue, qualified or dot-imported.
+func isStoredValue(pass *analysis.Pass, ident *ast.Ident) bool {
+	c, ok := pass.TypesInfo.Uses[ident].(*types.Const)
+	return ok && c.Pkg() != nil && c.Pkg().Path() == digestPkg && c.Name() == storedValue
 }
 
 // isDeclaredDomain reports whether expr names one of shared/digest's Domain constants.
@@ -186,8 +209,8 @@ func checkDecl(pass *analysis.Pass, decl ast.Decl) {
 	}
 }
 
-func checkNode(pass *analysis.Pass, node ast.Node, judged map[ast.Node]bool) bool {
-	checkSum(pass, node, judged)
+func checkNode(pass *analysis.Pass, node ast.Node, judged map[ast.Node]bool, test bool) bool {
+	checkSum(pass, node, judged, test)
 	switch node := node.(type) {
 	case *ast.ImportSpec, *ast.Field:
 		return false // import paths and struct tags are not values

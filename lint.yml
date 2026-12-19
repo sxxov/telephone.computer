@@ -505,6 +505,10 @@ audit:
       window: shared/window
       # The harness whose probe stands up an index over the tokenizer, for the tokenizer's own tests.
       templates: shared/harness/templates
+      # The one package whose tests may name digest.StoredValue: they write an upgrade fixture's goldens, beside the
+      # stamped databases that hold the values. A short value's digest is reversed by guessing, so the domain is
+      # counted anywhere else, a file of this package that is no test included (proposal 0057).
+      stored-value: core/flows/upgrade
   validation:
     paths: *products
 

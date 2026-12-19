@@ -29,8 +29,12 @@ import (
 	"telephone.computer/tools/internal/git"
 )
 
-// Allowed are the files in Formats the repository holds, each by a proposal, slash-separated from its root. None is.
-var Allowed []string
+// Allowed are the files in Formats the repository holds, each by a proposal, slash-separated from its root: the
+// databases an older build of the core wrote, which the upgrade test opens at the current pins (proposal 0057).
+var Allowed = []string{
+	"core/networks/whatsapp/testdata/upgrade/mautrix-go-v0.33.0/data/core.sqlite",
+	"core/networks/whatsapp/testdata/upgrade/mautrix-go-v0.33.0/data/networks/whatsapp.sqlite",
+}
 
 // Format is a format the check refuses, by the bytes its files start with.
 type Format struct {

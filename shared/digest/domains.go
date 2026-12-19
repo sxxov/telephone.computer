@@ -70,4 +70,10 @@ const (
 	// joins a retry by it, in memory alone. It is content: an unkeyed SHA-256, which hashing likely words ("yes")
 	// reverses, so it never reaches a log, an error, a metric or a disk.
 	AskWords Domain = "ask_words.v1"
+	// StoredValue is a text or bytes a phone stored, as an upgrade fixture's golden shows it (core/flows/upgrade), so
+	// the golden says whether the value read back unchanged without repeating it. An unkeyed SHA-256 of a short value
+	// is reversed by guessing, so it hides nothing: it may sit only in an upgrade fixture's goldens, beside the stamped
+	// databases holding the values, made only from stamped recordings, and never on a real account's value, at run
+	// time, or in a log, an error or a metric (proposal 0057).
+	StoredValue Domain = "stored_value.v1"
 )

@@ -6,8 +6,9 @@ import "crypto/sha256"
 type Domain string
 
 const (
-	ChatKey    Domain = "chat_key.v1"
-	SearchPage Domain = "search_page.v1"
+	ChatKey     Domain = "chat_key.v1"
+	SearchPage  Domain = "search_page.v1"
+	StoredValue Domain = "stored_value.v1"
 )
 
 // untyped is a constant of shared/digest that is no Domain: it does not count as declared.

@@ -14,12 +14,13 @@ import (
 	"telephone.computer/tools/lint/reimpl"
 )
 
-// The samples cover the core, the server, each owner (which its own rules exempt) and a shared package that owns
-// nothing reimpl guards.
+// The samples cover the core, the server, each owner (which its own rules exempt), a shared package that owns
+// nothing reimpl guards, and the one package whose tests may name digest.StoredValue.
 func TestReimpl(t *testing.T) {
 	t.Parallel()
 	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), reimpl.Analyzer,
-		"telephone.computer/server/push", "telephone.computer/core/search", "telephone.computer/shared/canon",
+		"telephone.computer/server/push", "telephone.computer/core/search", "telephone.computer/core/flows/upgrade",
+		"telephone.computer/shared/canon",
 		"telephone.computer/shared/digest", "telephone.computer/shared/migrate", "telephone.computer/shared/tokenizer",
 		"telephone.computer/shared/sensitive", "telephone.computer/shared/window")
 }
