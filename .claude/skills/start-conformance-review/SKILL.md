@@ -23,7 +23,7 @@ description: Route independent review before integration, including intermediate
    > Merge order: <branches, including this one>.
    > Verdict: <dir>/<branch>.verdict.
 4. Record a BLOCK with `mise run t verdict <id> <verdict file>` and return the path to the same builder. Resolve small
-   fixes in this cycle. Request an independent delta verdict with the prior verdict, new revision and the fixes only
+   fixes together. Request one fresh independent delta verdict with the prior verdict, new revision and the fixes only
    (`git diff <reviewed tip>..<branch> --output=<dir>/<branch>.r<n>.diff -- . ':!third_party/gen'`). Prompt:
    “Run the review-conformance recipe. Re-check. Revision: <SHA>. Delta: <file>. Worktree: <path>. Prior verdict:
    <file>. Verdict: <new verdict file>.” When a blocker remains, resolve it with the reviewer or ruling authority
@@ -31,7 +31,8 @@ description: Route independent review before integration, including intermediate
    when either changed. Skip re-checks for advisory changes alone.
 5. Verify the checks and any independent PASS, proof and specialist sign-off required for this branch's integration.
    Gate when the single gate is free. Close the ticket with `mise run t done <id> <commit>` only when its Done when
-   holds. Return an intermediate branch to the builder with its receipt and next proof.
+   holds. For an intermediate merge, keep the unfinished ticket in progress and return the landed revision,
+   receipt and next proof to the builder as in the `coordinate-outcomes` recipe.
 
 ## Weekly sweep
 

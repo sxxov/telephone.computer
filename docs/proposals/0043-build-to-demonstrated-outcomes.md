@@ -56,9 +56,10 @@ Measured on main at `c418c52d1` from the plan, the dispatcher's events and 24 Co
    concurrency, migrations, wire contracts, boundaries, shared-owner promotions, changes to a reference or recipe,
    upstream patches and dependency changes, including intermediate work. Mark high risk even when paths cannot
    show it. Security wins when both apply. Cite the binding rule for a block;
-   preference between two conforming choices is advisory. Fix small mechanical findings in the current cycle. Keep
-   the independent delta verdict and resolve any remaining block with the responsible reviewer or authority. Required
-   proofs and specialist passes are prerequisites to the gate, alongside green checks and required code review.
+   preference between two conforming choices is advisory. Group small fixes in the current cycle. Have an independent
+   reviewer check the fixes once, on the delta alone. If a blocker remains, keep the branch out of the gate and take
+   that finding to the responsible reviewer or ruling authority for disposition. Preserve every required pass.
+   Required proofs and specialist passes are prerequisites to the gate, alongside green checks and required code review.
    If already merged with evidence outstanding, report exactly what is missing, obtain it on the applicable revision
    and route any failure to the responsible builder. The later evidence cannot supply a pre-gate pass retroactively.
    Keep tests and product requirements intact.
@@ -108,7 +109,8 @@ Measured on main at `c418c52d1` from the plan, the dispatcher's events and 24 Co
 
 A brief cites this proposal and the outcome by path. Give the bounded acceptance, base and current evidence, first
 observed gap, reviewed work to reuse, exact next commands and proof, constraints, escalation and report shape. Give
-explicit permission to carry the behaviour through related changes. Use the [brief and hand-off examples](../../.claude/skills/coordinate-outcomes/references/brief-and-handoff.md).
+explicit permission to carry the behaviour through related changes. For Codex, state the intention and give
+numbered steps with exact commands. Use the [brief and hand-off examples](../../.claude/skills/coordinate-outcomes/references/brief-and-handoff.md).
 
 ## Measuring
 
