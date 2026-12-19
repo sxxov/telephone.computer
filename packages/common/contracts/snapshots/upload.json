@@ -1,9 +1,0 @@
-{
-  "HexSha256": {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "string",
-    "pattern": "^[0-9a-f]{64}$",
-    "minLength": 64,
-    "maxLength": 64
-  }
-}

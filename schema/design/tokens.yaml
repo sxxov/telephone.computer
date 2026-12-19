@@ -1,8 +1,8 @@
 # The design tokens (RFC 6.5): the colours, type roles, lengths, counts, shares and springs both apps draw with,
 # written once.
 # `mise run gen` turns them into DesignSystem's Tokens.swift and designsystem's Tokens.kt (tools/internal/tokens). The
-# values are the owner's, moved unchanged from v1's theme (packages/client/messenger/src/ui/theme); changing one is a
-# design change, which the art director passes.
+# values are the owner's, moved unchanged from v1's theme (packages/client/messenger/src/ui/theme on the branch
+# archive/react-native-stack); changing one is a design change, which the art director passes.
 #
 # Each family below is a tree of named tokens, and a token's name is its path, as surface.screen.base. A value that
 # differs by platform is written {ios: ..., android: ...}; a token written for one platform exists only there. YAML's

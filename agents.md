@@ -56,13 +56,11 @@ Each item goes when its ticket lands. Meanwhile use the nearest current tool and
 7. Commit subject: the ticket's title, or a behaviour sentence in sentence case. Body: Why / Change / Evidence. The body
    is the record: no ledger, no "Record" commits, no task ids in code or test titles.
 
-## v1 is frozen
-v1 is `packages/` (the React Native app, the TS server, today's Go core in
-`packages/client/messenger/modules/connector-runtime/go`) and its Bun tooling (`scripts/`, `tests/`, `tooling/`,
-`patches/`). Until cutover (V5-01) it takes only crash and data-loss fixes to the owner's v0.x build, plus V1-14 and
-V1-16; new work goes in the v3 tree (RFC §12). A v1 edit passes `bun tc gate` on the committed tree; never edits lint
-configuration, `scripts/guard.ts`, `tooling/legacy-files.json` or `tests/quarantine.json` to pass; and never puts raw
-content in a database, log, queue or snapshot. Old text: `git show archive/2026-11:<path>`.
+## v1 is archived
+v1 (the React Native app, the TS server, the old Go core, and their Bun tooling) left the tree (proposal 0059). A
+plan's path under packages/, tests/, scripts/ or tooling/ names a file on the local archive branch: read it with
+`git show archive/react-native-stack:<path>`, copy what a design keeps, and never restore the tree. Old plans and
+docs: `git show archive/2026-11:<path>`.
 
 ## Product invariants (`docs/product.md` has the rest)
 - Source sessions, keys and raw history stay on the phone. Raw content reaches the server only to make memories, and

@@ -1,9 +1,0 @@
-{
-  "platforms": ["ios", "android"],
-  "ios": {
-    "modules": ["ConnectorRuntimeModule"]
-  },
-  "android": {
-    "modules": ["computer.telephone.connectors.ConnectorRuntimeModule"]
-  }
-}

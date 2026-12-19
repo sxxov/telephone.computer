@@ -1,4 +1,4 @@
-// The v3 Go workspace: the core, the server and shared, which ship; tools and the evals' runner, which never do. v1's module under packages/ stays outside it, through packages/go.work.
+// The Go workspace: the core, the server and shared, which ship; tools and the evals' runner, which never do.
 go 1.27.0
 
 use (

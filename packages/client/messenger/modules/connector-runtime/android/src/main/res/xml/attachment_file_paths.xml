@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- The only files AttachmentFileProvider hands to another app (NU-08): the copies of attachments the app
-     makes for the system's viewers, in this folder of its cache directory. Nothing else of the app's storage
-     is named here. -->
-<paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <cache-path name="attachment_copies" path="attachment-copies/" />
-</paths>

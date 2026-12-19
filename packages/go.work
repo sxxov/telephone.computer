@@ -1,7 +1,0 @@
-// v1's own workspace, so the root go.work (v3) never captures it: the go command uses the nearest go.work, and this
-// one holds only the connector runtime, with its go.mod's go and toolchain lines. It goes with packages/ at cutover.
-go 1.26.0
-
-toolchain go1.27.1
-
-use ./client/messenger/modules/connector-runtime/go

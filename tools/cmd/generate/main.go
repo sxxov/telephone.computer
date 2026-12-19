@@ -156,8 +156,8 @@ func makeShownSpec(dir string, env ...string) command.Spec {
 // listGenFiles lists the tree's files under any gen/ directory.
 func listGenFiles() ([]string, error) { return runLsFiles(":(glob)**/gen/**") }
 
-// runLsFiles lists the tree's files matching the pathspecs, tracked or not, outside the frozen v1 tree and outside
-// testdata, where analyzers keep stubs of generated packages.
+// runLsFiles lists the tree's files matching the pathspecs, tracked or not, outside testdata, where analyzers keep
+// stubs of generated packages.
 func runLsFiles(pathspecs ...string) ([]string, error) {
-	return git.ListFiles("", append(pathspecs, ":(exclude)packages", git.NoTestdata)...)
+	return git.ListFiles("", append(pathspecs, git.NoTestdata)...)
 }

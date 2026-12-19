@@ -1,8 +1,0 @@
-appId: ${APP_ID}
----
-# Restarts the app on the chat list. The app keeps its data; the Space tab resets to All.
-- stopApp
-- launchApp
-- extendedWaitUntil:
-    visible: "Project Falcon, WhatsApp.*"
-    timeout: 60000

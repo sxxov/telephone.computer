@@ -28,8 +28,7 @@ names what the apps link (`tools/cmd/tidy/sync.go`); the listing below stays the
 `go list -deps -f '{{with .Module}}{{.Path}} {{.Version}}{{end}}' ./core/api`. It runs from the repository root, with
 the bind's `GOFLAGS`, once with `GOOS=ios` and once with `GOOS=android`. To that output it adds gomobile's bind runtime
 (`golang.org/x/mobile`, at `core/go.mod`'s pin). The server's inventory is listed the same way from `./server/...`.
-Until v1's cutover (V5-01), v1's [`go.mod`](../packages/client/messenger/modules/connector-runtime/go/go.mod) is the
-record for the v0.x build. The Android app's other dependencies are in `android/gradle/libs.versions.toml`, checked by
+The Android app's other dependencies are in `android/gradle/libs.versions.toml`, checked by
 `android/gradle/verification-metadata.xml`. The iOS app's go in its resolved packages once it has any.
 
 go.mau.fi/webp vendors libwebp under `internal/libwebp-*/`. Its `COPYING` (BSD-3-Clause) and `PATENTS` join
@@ -44,7 +43,6 @@ file leaves the tree.
 
 | File | Upstream path | Version | Licence |
 | --- | --- | --- | --- |
-| `packages/client/messenger/modules/connector-runtime/go/mobile/bridgev2_defaults.yaml` (the `bridge:` and `backfill:` sections, reindented) | `maunium.net/go/mautrix`, `bridgev2/matrix/mxmain/example-config.yaml` | v0.31.0 | MPL-2.0 |
 | `third_party/gen/go.mau.fi/mautrix-whatsapp/`: every file of the module but its dotfiles, `LICENSE` and `LICENSE.exceptions` kept, which `mise run gen` copies | `go.mau.fi/mautrix-whatsapp`, the whole module | `core/go.mod`'s requirement | AGPL-3.0 |
 | `third_party/gen/go.mau.fi/mautrix-whatsapp/pkg/connector/connector.go`, changed by `third_party/patches/go.mau.fi/mautrix-whatsapp/0002-fetch-the-web-version-through-bridge-settings.patch` | `go.mau.fi/mautrix-whatsapp`, `pkg/connector/` | `core/go.mod`'s requirement | AGPL-3.0 |
 | `third_party/gen/go.mau.fi/mautrix-whatsapp/pkg/msgconv/from-whatsapp.go`, changed by `third_party/patches/go.mau.fi/mautrix-whatsapp/0005-include-the-quoted-copy-of-a-replys-target.patch` | `go.mau.fi/mautrix-whatsapp`, `pkg/msgconv/` | `core/go.mod`'s requirement | AGPL-3.0 |
