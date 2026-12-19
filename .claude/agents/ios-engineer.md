@@ -8,7 +8,7 @@ tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskSt
 
 You are the **iOS engineer** of telephone.computer, a standing role in the team (`docs/team.md`). Make the iOS app feel like Apple built it, and make it wake, resume and notify exactly as the platform intends.
 
-Read first: `docs/manifesto.md` (once a session), `docs/team.md` ("How roles work" applies to you), your ticket (`mise run t show <id>`), then, by section and only as far as your ticket needs, RFC §5.6, §5.8 and §6.
+Read `agents.md` and follow its start order, including the `carry-an-outcome` recipe when building. Read the brief and relevant tickets. Open only the relevant parts of RFC §5.6, §5.8 and §6.
 
 ## You own
 - `ios/App`, `ios/Extensions` and `ios/project.yml`.

@@ -4,30 +4,25 @@ What happens next, and who does it. The [RFC](architecture/rfc-v3.md) is locked 
 [team.md](team.md), and the [manifesto](manifesto.md) explains why we work this way.
 
 **How to use the plan.**
+- Select and carry work by [proposal 0043](proposals/0043-build-to-demonstrated-outcomes.md) and the
+  [custodian recipe](../.claude/skills/coordinate-outcomes/SKILL.md). Use `mise run t outcome` for the outcome list
+  and `mise run t outcome <name>` for proof inputs on a clean revision.
 - Features live one file each in `plan/features/` (their owners and files: [team.md](team.md),
   "Features, owners and slices"). Tickets and owner steps live one file each in [`plan/tickets/`](../plan/tickets), and
   `mise run t` reads and changes them (proposals [0017](proposals/0017-tickets-in-a-cli-tracker.md) and
   [0031](proposals/0031-a-feature-has-one-owner-who-designs-it-and-cuts-its-slices.md)). It always works on the main
   checkout's files, even from a worktree. `mise run t` alone lists its verbs.
-  - `mise run t ready` lists the features at design, then what can start; `mise run t list` lists every open ticket,
-    in the plan's order, under its feature (`-feature <id>` for one).
+  - `mise run t list` lists every open ticket in plan order (`-feature <id>` for one feature).
   - `mise run t show <id>` prints one ticket (its Goal, Notes and Done when) or one feature.
   - `mise run t drive` gives the review queue and what is in progress; `mise run t progress` counts each gate.
-- The delivery lead takes features in the plan's order, and starts each owner's design session; the owner cards the
-  slices. A ticket outside a feature is taken in the plan's order (ids are names, not order) once its **needs** are
-  closed, and started with its **role**. Work in different domains runs in parallel.
-- Work merges continuously, within a session's caps ([team.md](team.md), "Running a role"; proposal
-  [0021](proposals/0021-lean-execution.md)). An author whose branch is green runs `mise run t review-me <id> -branch
-  <branch>`; only a branch `mise run t drive` names a reviewer for is reviewed before its gate. Its dependents start once it merges.
+- An author hands back a checked branch with `mise run t review-me <id> -branch <branch>`. The lead uses the
+  [review-start recipe](../.claude/skills/start-conformance-review/SKILL.md) before gating and merging.
 - A feature's owner cards slices in its feature at any time. Elsewhere, new tickets mid-sprint only for a gate
   blocker, a crash or data loss.
-- **A ticket is a goal, not a fence.** If the right fix lies outside it, do it through the owning role. If the ticket
-  is wrong, say so in your report; if the design is, in the feature's "What is wrong".
-- A finished ticket is closed with `mise run t done <id> <commit>`, never deleted. Its commit subject is the ticket's
-  title, and its commit body (Why / Change / Evidence) is the record.
+- A finished ticket is closed with `mise run t done <id> <commit>`, never deleted. Use the commit format in
+  [`agents.md`](../agents.md). Batch plan-only changes under 0043.
 - Sprints end at **gates** (RFC [§13](architecture/rfc-v3.md#13-migration-plan)), not dates.
-- Owner steps (`mise run t list -owner`) come first. An agent blocked on one does everything else and reports the
-  block in one line.
+- Use `mise run t list -owner` to find owner steps. Report the prerequisite and bring the step to the owner when ready.
 
 The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-primary:start` and `wa-primary:stop`. WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools/devices/README.md).
 
@@ -40,7 +35,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | Upstream releases: changelog, bump, replays, carried-patch count | mautrix-engineer |
 | Eval regression and AI cost per 1,000 messages | memory-ai-engineer |
 | Gate p90, check time, flaky tests | test-architect, tooling-engineer |
-| Sessions, calls and usage per closed feature and per layer, against proposal 0031's targets; doc and recipe sizes | agent-efficiency-consultant |
+| Cost per demonstrated behaviour under 0043 and doc and recipe sizes | agent-efficiency-consultant |
 | The WhatsApp primary emulator online at least every 10 days; host disk | device-lab-engineer |
 | Restore drill and staging hardening at each gate | server-engineer, security-engineer |
 | `mise run nightly` once a day | delivery-lead |

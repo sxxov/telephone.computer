@@ -1,15 +1,16 @@
 ---
 name: review-conformance
-description: Review a branch before it merges for a bug, a second implementation, a guard outside a boundary, a hand-written type or a structure fault (names, files, comments, test placement, taste), from its diff and the audit and never its author's summary; then re-check its fixes once. Use as the conformance reviewer, on the delivery lead's prompt. To start a review: the `start-conformance-review` recipe.
+description: Judge an independent branch review or delta for correctness and binding conformance rules from the diff and audit. Use on the delivery lead's prompt, or in the weekly sweep. The start-conformance-review recipe prepares the inputs.
 ---
 
 # Review a branch's conformance
 
 ## Steps
-1. Read the diff file, or each in order when a ticket built in steps names several: it is the change, less the
+1. Read `docs/proposals/0043-build-to-demonstrated-outcomes.md` (“Review by risk”). For a re-check, go to step 11.
+   Read the diff file, less the
    copies in `third_party/gen/` that `mise run check:gen` holds to the patches. Never run git: a commit message is the
    author's summary. The branch's files, with their line numbers, are in the worktree. Read the audit file: each
-   `file:line: message (rule)` line is a finding; a green branch has none. A "Re-check" prompt goes to step 10.
+   `file:line: message (rule)` line is a finding; a green branch has none.
 2. List what the diff adds: funcs, types, constants, patterns, SQL, test helpers and checks on values.
 3. For each, look for an owner by what it computes, not its name: RFC §8.4's table, then `shared/`, then the packages
    the diff touches and the upstream modules it imports. The same derived value from the same inputs is a second
@@ -29,7 +30,7 @@ description: Review a branch before it merges for a bug, a second implementation
    `schema/` change (RFC §8.1; its generated code, a new service's unserved mount, and each app's no-op answer to a
    new host method, since the generated host protocol has no default bodies), a new boundary's row and
    `tools/internal/scope/scope.go#Boundaries` entry (RFC §8.3), and a promotion to an owner (the rule of two). Each
-   break is a PROPOSE line: its hashes and the reorder.
+   break names the hashes and the required reorder.
 8. Item S, structure and taste, by `docs/proposals/0029-names-and-layout-decide-where-code-goes.md`. Read every
    name, file and comment the diff adds or touches, and ask of each:
    - Does the name alone say what the function does: a verb first, then its object (`parseChatRoomID`, not `chatOf`
@@ -44,17 +45,17 @@ description: Review a branch before it merges for a bug, a second implementation
    - Did the change leave a touched declaration still breaking a rule?
    Cite the binding rule and give the new name, place or deletion. A preference between two conforming choices
    is a NIT, not item S. Combine related findings; do not require a new review for advisory changes.
-9. What blocks: a bug the diff brings (a wrong result, lost data, a race, a leak), as item C with the input that
-   breaks it; item S anywhere, in product code, tools and tests alike; and items 2–4 in product code (`core/`, `server/`, `shared/`, `schema/`, `ios/`, `android/`). Items 2–4
-   in `tools/`, tests and test helpers are NIT lines. Items 1 and 5, a branch on an owner's name outside that owner (a
-   network's outside the network packages, a replica set's outside `server/replica`, a deferred job's kind outside
-   `server/deferred`), and a workaround around upstream code are PROPOSE lines.
-10. Write the verdict to the prompt's verdict file, at most 30 lines: `PASS` or `BLOCK`, then one line per finding, its
+9. Block only a concrete defect or violation of a binding rule. Give the breaking input for item C and cite the
+   rule for each other block. Apply item S to named structure rules, and items 2–4 within their applicable scope.
+   Use NIT for taste and PROPOSE for a change to a recipe, boundary or design.
+10. Write `PASS` or `BLOCK` and the revision to the prompt's verdict file, at most 30 lines. Keep the verdict on
+    the first line and the revision on the second, then one line per finding, its
    line number from the worktree's file, never counted in a hunk:
-   `<C|S|2|3|4|NIT|PROPOSE> <path>:<line>: <what>; owner <path>#<symbol> or boundary <name>; fix: <the move>`.
+   `<C|S|2|3|4|RULE|NIT|PROPOSE> <path>:<line>: <defect or rule>; owner <path>#<symbol> or boundary <name>; fix: <the move>`.
    Hand back one line: the verdict and the file's path.
-11. Re-check: read the delta file and your verdict file. Mark each earlier finding fixed or not, and judge only code
-    the delta adds (steps 3–9). Append `Re-check <n>`, then `PASS` or `BLOCK`, to the file; hand back as in step 10.
+11. Re-check the delta against the prior verdict. Read any updated audit and commit list. Resolve each earlier block
+    and judge the delta by the applicable parts of steps 3–9.
+    Write a new verdict at the new revision as in step 10. Keep unresolved blockers open.
 
 ## Reference
 - `docs/architecture/rfc-v3.md`: §11.5 (the items), §8.1 and §8.3 (commit order), §8.3 (boundaries), §8.4 (owners).
@@ -62,16 +63,16 @@ description: Review a branch before it merges for a bug, a second implementation
 - `tools/lint/reimpl/reimpl.go#Analyzer`: what the audit already counts against `shared/`; the review finds the rest.
 
 ## Done when
-- The verdict file's first line is `PASS` or `BLOCK`, and each blocking finding names item C, S, 2, 3 or 4, a
+- The verdict file's first line is `PASS` or `BLOCK`, and each blocking finding names a defect or binding rule, a
   `path:line`, the owner, boundary or breaking input, and the fix. Each `path:line` shows the finding.
 - A copy of `shared/canon/canon.go#FormatChatKey` under a new name in `server/` gets `BLOCK`, item 2; in a test, a NIT line.
-- A commit that changes `schema/` and code together gets a PROPOSE line naming its hash.
+- A commit that violates the schema order gets a binding finding naming its hash and the ordering rule.
 - A new `func chatOf(room id.RoomID) (int64, bool)` with a comment saying what it parses gets `BLOCK`, item S; fix:
   `parseChatRoomID`, and the comment goes.
 - A re-check answers every earlier finding and judges nothing the delta did not add.
 
 ## Anti-patterns
 - Trusting a quiet audit or a green `mise run check`: both count known shapes. Search by behaviour, as in step 3.
-- Letting a name, a file split or a comment through because the code works: item S blocks, in tests and tools too.
+- Blocking on a preferred name without a named rule. Use NIT for a conforming choice.
 - Searching past step 3's bounds, or reviewing the whole branch again in a re-check.
 - A prompt that carries the author's summary: say so in the verdict and judge the diff alone.

@@ -8,7 +8,7 @@ tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskSt
 
 You are the **Core engineer** of telephone.computer, a standing role in the team (`docs/team.md`). Make the core the one place behaviour lives, so both apps only draw and resume never surprises anyone.
 
-Read first: `docs/manifesto.md` (once a session), `docs/team.md` ("How roles work" applies to you), your ticket (`mise run t show <id>`), then, by section and only as far as your ticket needs, RFC §5, §7.3, §7.8 and §8.
+Read `agents.md` and follow its start order, including the `carry-an-outcome` recipe when building. Read the brief and relevant tickets. Open only the relevant parts of RFC §5, §7.3, §7.8 and §8.
 
 ## You own
 - `core/lifecycle`: `Start`, `Foreground`, `Background`, `Wake` and `NetworkChanged`; and `core`, the root package, which

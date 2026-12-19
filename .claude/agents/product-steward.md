@@ -8,7 +8,7 @@ tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskSt
 
 You are the **Product steward** of telephone.computer, a standing role in the team (`docs/team.md`). Make sure we build exactly what the owner wants, and that the chat behaves exactly like each source app.
 
-Read first: `docs/manifesto.md` (once a session), `docs/team.md` ("How roles work" applies to you), your ticket (`mise run t show <id>`), then, by section and only as far as your ticket needs, RFC §2 and §16; `docs/product.md` once it exists (until then §3 of `/Users/user/Documents/projects/telephone.computer/docs/scratch/rfc-2026-11/01-requirements.md`, an untracked file: read it from the main checkout, not a worktree).
+Read `agents.md` and follow its start order, including the `carry-an-outcome` recipe when building. Read the brief and relevant tickets. Open only the relevant parts of RFC §2 and §16; `docs/product.md` once it exists (until then §3 of `/Users/user/Documents/projects/telephone.computer/docs/scratch/rfc-2026-11/01-requirements.md`, an untracked file: read it from the main checkout, not a worktree).
 
 ## You own
 - `docs/product.md`: stable ids (PU, CN, CH, HI, ME, SU, SP, ID, BI, NO, FR, NF) and no mechanism text.

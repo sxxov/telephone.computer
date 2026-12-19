@@ -1,59 +1,55 @@
 ---
 name: start-conformance-review
-description: Start the one review a `review-me` ticket gets before its gate when `mise run t drive` names its reviewer, and the weekly sweep of merged work: which branches are reviewed, the diff, commits and audit files to write, the reviewer's only prompt, the one re-check, and where each verdict goes. Use as the delivery lead. To run one: the `review-conformance` recipe.
+description: Route independent review before integration, including intermediate high-risk branches, delta re-checks, and the weekly sweep. Use as the delivery lead. To judge a branch, use the review-conformance recipe.
 ---
 
-# Start a branch's review, or the weekly sweep
+# Start a branch's review or the weekly sweep
 
 ## Steps
-In custodian mode apply `docs/proposals/0043-build-to-demonstrated-outcomes.md` first: review a risky change before
-integration even if it is an intermediate step. Classify concurrency, privacy and boundary changes explicitly.
-Use a fresh independent reviewer for the delta with the prior verdict, and keep unresolved blockers open.
 
-1. Take `review-me` branches in the order `mise run t drive` gives, each to the reviewer its Review column names
-   (`tools/cmd/tickets/review.go#chooseReviewer`); one it names none for goes straight to step 5. A branch its author
-   reports as a step of its ticket (the ticket's Done when does not yet hold): write step 2's files and the drive's
-   Review cell to `<dir>/<branch>.reviewer`, start no reviewer, gate it (step 5, but `mise run t set <id>
-   status=in-progress`, never `done`). At the ticket's last branch, its reviewer is the strongest any step's or its own
-   cell names (security, then conformance), and step 3's fields name every step's file, oldest first.
-2. Once `git -C <worktree> status --short` prints nothing, write the inputs, unread, to a folder `<dir>`, leaving out
-   the generated copies, which `mise run check:gen` holds to upstream plus the patches the diff keeps:
+1. Read `docs/proposals/0043-build-to-demonstrated-outcomes.md`. Pick the branch that clears the next proof blocker.
+   Use `mise run t drive` as a routing aid. Classify risks the paths cannot show and route custody to security.
+   Check explicit requirements as well. A plain `with` entry can name a consult, and the design can require a pass.
+   Identify required proofs and specialist passes from the design and Done when. Use step 5 if no code review applies.
+2. Confirm `git -C <worktree> status --short` is empty and capture `git -C <worktree> rev-parse HEAD`. Write the
+   review inputs in `<dir>`, excluding generated copies held by `mise run check:gen`:
    `git diff main...<branch> --output=<dir>/<branch>.diff -- . ':!third_party/gen'`,
    `mise -C <worktree> run audit > <dir>/<branch>.audit 2>&1` and
    `git log --reverse --format=%h --name-only main..<branch> --output=<dir>/<branch>.commits -- . ':!third_party/gen'`.
-3. Start step 1's reviewer (Agent tool, `subagent_type` `conformance-reviewer` or `security-engineer`) with only
-   this prompt (the security engineer's adds: "Also judge custody: raw content, logs, secrets, deletion."): "Run the
-   `review-conformance` recipe. Diff: <file>. Commits: <file>. Audit: <file>. Worktree: <path>. Kind of change: the
-   <name> recipe (or RFC §<n> while it has none). In flight: <the other queued branches' diff files, or none>,
-   merging in this order: <the branches, this one included>. Verdict: <dir>/<branch>.verdict." Never add the author's
-   report, the ticket's text or a commit message. One reviewer per branch, never two side by side.
-4. BLOCK: run `mise run t verdict <id> <verdict file>`, and send the author (the same agent, continued) only that
-   path. Then write the fixes alone, less the copies as in step 2
-   (`git diff <reviewed tip>..<branch> --output=<dir>/<branch>.r<n>.diff -- . ':!third_party/gen'`), and continue
-   the same reviewer once with only: "Re-check. Delta: <file>. Verdict: <the verdict file>." There is no second
-   re-check: a bug or leak still open goes back to the author once more, and you check that fix against its verdict
-   line; anything else becomes a ticket.
-5. Gate and merge the branch as soon as the gate is free. Close it with `mise run t done <id> <commit>`.
-6. PROPOSE lines, and NIT lines the author left, wait for the weekly steward pass. Never send them one at a time.
+3. Send one independent code reviewer this prompt. For security add “Also judge custody: raw content, logs, secrets,
+   deletion.” Keep the author's report out of it.
+   > Run the review-conformance recipe. Revision: <SHA>. Diff: <file>. Commits: <file>. Audit: <file>.
+   > Worktree: <path>. Kind of change: <recipe or RFC section>. In flight: <other diff paths, or none>.
+   > Merge order: <branches, including this one>.
+   > Verdict: <dir>/<branch>.verdict.
+4. Record a BLOCK with `mise run t verdict <id> <verdict file>` and return the path to the same builder. Resolve small
+   fixes in this cycle. Request an independent delta verdict with the prior verdict, new revision and the fixes only
+   (`git diff <reviewed tip>..<branch> --output=<dir>/<branch>.r<n>.diff -- . ':!third_party/gen'`). Prompt:
+   “Run the review-conformance recipe. Re-check. Revision: <SHA>. Delta: <file>. Worktree: <path>. Prior verdict:
+   <file>. Verdict: <new verdict file>.” When a blocker remains, resolve it with the reviewer or ruling authority
+   and obtain the required disposition. Include the checked tip's audit and the affected commit list from step 2
+   when either changed. Skip re-checks for advisory changes alone.
+5. Verify the checks and any independent PASS, proof and specialist sign-off required for this branch's integration.
+   Gate when the single gate is free. Close the ticket with `mise run t done <id> <commit>` only when its Done when
+   holds. Return an intermediate branch to the builder with its receipt and next proof.
 
 ## Weekly sweep
-At the steward pass, with `<from>` the last sweep's commit, write `mise run audit > <dir>/sweep.audit 2>&1`, then
-for each of `core`, `server`, `shared`, `schema`, `tools`, `ios` and `android` that changed, tests included:
+
+With `<from>` the last sweep's commit, write `mise run audit > <dir>/sweep.audit 2>&1` and
+`git log --reverse --format=%h --name-only <from>..main --output=<dir>/sweep.commits`. For each changed domain in
+`core`, `server`, `shared`, `schema`, `tools`, `ios` and `android`, include its tests:
 `git diff <from>..main --output=<dir>/sweep-<d>.diff -- <d> ':!**/gen/**' ':!**/testdata/**'`.
-Start one conformance reviewer per file (`model: "sonnet"` on the call) with step 3's prompt, `In flight: none`, the
-worktree the main checkout, and verdict `<dir>/sweep-<d>.verdict`. Each finding becomes a ticket, a proposal or
-nothing at the steward pass; none blocks. An item S finding becomes a ticket.
+Use step 3's prompt with the main checkout, `In flight: none` and verdict `<dir>/sweep-<d>.verdict`. Bring the sweep
+and outstanding PROPOSE and NIT lines to the steward pass for disposition.
 
 ## Reference
-- `.claude/skills/review-conformance/SKILL.md`: its steps 1, 6, 7 and 11 read step 3's and step 4's fields; change
-  both in one commit.
-- `tools/cmd/tickets/review.go#chooseReviewer`: who step 1 starts, from the branch's files and its ticket.
-- `.claude/agents/conformance-reviewer.md`: the role step 3 starts.
-- `docs/team.md`: "Running a role" (what is reviewed, merging, the sweep); proposals 0021 and 0028 (why).
-- `docs/architecture/rfc-v3.md`: §11.5 (the reviewer's inputs).
+
+- `.claude/skills/review-conformance/SKILL.md` defines the reviewer inputs and outputs. Change them together.
+- `tools/cmd/tickets/review.go#chooseReviewer` gives the route suggested by branch paths and ticket fields.
+- `.claude/agents/conformance-reviewer.md` and `.claude/agents/security-engineer.md` define the reviewer roles.
+- `docs/architecture/rfc-v3.md` §11.5 defines what to review.
 
 ## Done when
-- The reviewer got step 3's prompt, or step 4's, with its fields filled in, and nothing else.
-- Each merged branch had a PASS, or step 1 sent it straight to the gate; no ticket had a second review or re-check.
-- Each author got a verdict file's path, never its findings retyped.
-- The week's PROPOSE and NIT lines, and the sweep's verdict, reached the steward pass together.
+
+- Every gate admission has its required evidence and passes at the applicable revision. Every reviewed fix has
+  its required delta disposition, and a remaining blocker stays open. The builder has the verdict path.

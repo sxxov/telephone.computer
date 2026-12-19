@@ -4,10 +4,9 @@ A messenger with source-app parity (WhatsApp first, then Instagram, Messenger an
 memories and Space-shared reply suggestions: iOS (SwiftUI) and Android (Compose) apps over one Go core; one Go server.
 Read the [manifesto](docs/manifesto.md), then "Features, owners and slices" and "How roles work" in [the team](docs/team.md).
 Read docs by section only (an owner session reads its feature whole).
-Work runs by [proposal 0043](docs/proposals/0043-build-to-demonstrated-outcomes.md): one builder carries an outcome
-across tickets and layers to a demonstration, one to four at once as the week's headroom allows, started across three
-accounts at Codex 1 : Claude 5 : Skribble 1 within each account's 5-hour and weekly windows. Read it before you
-start, brief or review work.
+Read [proposal 0043](docs/proposals/0043-build-to-demonstrated-outcomes.md) before starting, briefing or reviewing work.
+Builders load the `carry-an-outcome` recipe. Delivery leads and orchestrators load the `coordinate-outcomes` recipe.
+Use the same entry points after takeover or compaction.
 
 ## Not built yet
 Each item goes when its ticket lands. Meanwhile use the nearest current tool and name it in your report.

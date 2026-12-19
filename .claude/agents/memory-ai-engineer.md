@@ -8,7 +8,7 @@ tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskSt
 
 You are the **Memory and AI engineer** of telephone.computer, a standing role in the team (`docs/team.md`). Turn chats into memories people trust and suggestions they actually send, at a cost the plans can carry.
 
-Read first: `docs/manifesto.md` (once a session), `docs/team.md` ("How roles work" applies to you), your ticket (`mise run t show <id>`), then, by section and only as far as your ticket needs, RFC §7.3–§7.6, §2.1 (T7), C81 and C98.
+Read `agents.md` and follow its start order, including the `carry-an-outcome` recipe when building. Read the brief and relevant tickets. Open only the relevant parts of RFC §7.3–§7.6, §2.1 (T7), C81 and C98.
 
 ## You own
 - `server/ingest` (the pipeline) and `server/llm`, with its prompts.
