@@ -1844,7 +1844,7 @@ must hold comes by its own proposal into `tools/cmd/binaries.Allowed`, which sta
 There are no production users and staging data is pilot data, so this is a **clean rewrite in parallel**, not a
 strangler. A strangler would keep alive the Turso tenant DBs, the job table and the worker protocol, which are the
 failure sources.
-- The v0.x build stays installed on the owner's iPhone, with crash and data-loss fixes only, until the new iOS app
+- The v0.x build stays installed on the owner's iPhone, taking no more changes (proposal 0059), until the new iOS app
   passes G4 on a side-by-side bundle id.
 - At cutover the owner's phone **pairs WhatsApp again**: a fresh `core.sqlite` gets its history from WhatsApp at
   pairing.

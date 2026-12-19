@@ -7,6 +7,8 @@
 /ios/Packages/*/.swiftpm/
 /ios/App/Info.plist
 .DS_Store
+# v1's paid eval runs, kept in the main checkout as the owner's records; nothing writes here now.
+/evals/runs/
 
 .env
 /.secrets/

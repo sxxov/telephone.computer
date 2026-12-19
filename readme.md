@@ -47,7 +47,7 @@ Work moves through gates. The counts below are tickets done towards each, not pa
 | G3 | The timeline never jumps & stays within its jank budget | 6 of 11 |
 | G4 | My own walkthrough on my iPhone, against the parity checklist | 31 of 36 |
 | G5 | The release-candidate checklist, on real accounts | 1 of 13 |
-| Cutover | The new apps replace v0.x on my phone, & v1 leaves the tree | 1 of 4 |
+| Cutover | The new apps replace v0.x on my phone, & v1 leaves the tree | 2 of 4 |
 | Networks | Instagram & Messenger in the one list, then Telegram | 0 of 4 |
 
 For live numbers, run `mise run t progress`; the 18 outcomes sit in [`plan/outcomes/`](plan/outcomes), & what's next is in [the plan](docs/plan.md). The RFC guessed about two months of execution to G5; will it make that? Mayhap.
