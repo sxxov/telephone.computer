@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -13,10 +14,11 @@ import (
 	"telephone.computer/core/harness/app"
 )
 
-// describeAPI returns a line for each field of what the app reads first through services from what the phone stored:
-// each listed chat with its bar and its timeline's newest rows, and a line of the order of the chats and of each
-// timeline, since a row's line names it by its key and so holds no place. An account's contacts are the network's to
-// list once it connects, so its stored contacts are whatsmeow's rows, which the network's golden holds.
+// describeAPI returns a line for each field of what the app reads through services from what the phone stored: each
+// listed chat with its bar and its timeline's newest rows, and a line of the order of the chats and of each timeline,
+// since a row's line names it by its key and so holds no place. An account's contacts are the network's to list once
+// it connects, so its stored contacts are whatsmeow's rows, which the network's golden holds. It runs in a synctest
+// bubble.
 func describeAPI(t *testing.T, services corev1.Services) []string {
 	var lines []string
 	var chats []string
@@ -24,6 +26,11 @@ func describeAPI(t *testing.T, services corev1.Services) []string {
 		chat := formatDigest(row.GetKey())
 		chats = append(chats, chat)
 		lines = appendProto(lines, "inbox "+chat, row)
+		// Opening a chat has the Matrix side refresh its history row as the network says now, on a goroutine of its
+		// own, so the first snapshot may come before that write or after it. The bar is read once the refresh has
+		// written, which every pin computes alike from the network's stored rows (the network's golden holds them).
+		app.ReadChat(t, services.Chat, row.GetKey())
+		synctest.Wait()
 		lines = appendProto(lines, "chat "+chat, app.ReadChat(t, services.Chat, row.GetKey()))
 		var messages []string
 		for _, message := range app.ReadTimeline(t, services.Chat, row.GetKey()) {
