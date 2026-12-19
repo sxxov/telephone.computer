@@ -1,4 +1,4 @@
-module telephone.computer/connector-runtime
+module telephone.computer/core
 
 go 1.27.0
 

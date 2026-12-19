@@ -28,8 +28,7 @@ import (
 	"telephone.computer/tools/internal/workspace"
 )
 
-// Workspaces are the go.work files tidy covers. packages/go.work (v1's connector runtime) joins once its module is
-// tidy on main: v1 takes edits only from its own tickets, so tidy may not make it so.
+// Workspaces are the go.work files tidy covers.
 var Workspaces = []string{workspace.Default}
 
 func main() {

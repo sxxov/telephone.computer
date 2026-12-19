@@ -56,7 +56,6 @@ func TestEveryCheckIsSwitchedOn(t *testing.T) {
 		"check:test-loaded":     "go run ./tools/cmd/reuse go run ./tools/cmd/heavy go run ./tools/cmd/uncached -timeout=10m",
 		"test:race":             "go run ./tools/cmd/heavy go run ./tools/cmd/work -tested go test -race -count=1 -timeout=10m {patterns}",
 		"check:analyzers":       "go run ./tools/cmd/reuse go run ./tools/cmd/analyze",
-		"check:analyzers-v1":    "go run ./tools/cmd/reuse go run ./tools/cmd/analyze -v1",
 		"check:audit":           "go run ./tools/cmd/reuse go run ./tools/cmd/audit",
 		"check:links":           "go run ./tools/cmd/reuse go run ./tools/cmd/links",
 		"check:binaries":        "go run ./tools/cmd/reuse go run ./tools/cmd/binaries",

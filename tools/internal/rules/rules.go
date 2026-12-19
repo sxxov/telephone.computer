@@ -1,7 +1,7 @@
-// Package rules lists the analyzers of tools/lint by what runs them: tools/cmd/analyze runs Analyzers in the check (V1
-// over v1's connector runtime), and tools/cmd/audit counts Metrics (RFC 11.5); tools/cmd/analyze, tools/cmd/audit
-// and tools/cmd/accessibility each run theirs as a Check, which fails on any finding. The meta-test fails when a rule
-// of tools/lint that declares an analyzer is in neither.
+// Package rules lists the analyzers of tools/lint by what runs them: tools/cmd/analyze runs Analyzers in the check,
+// and tools/cmd/audit counts Metrics (RFC 11.5); tools/cmd/analyze, tools/cmd/audit and tools/cmd/accessibility each
+// run theirs as a Check, which fails on any finding. The meta-test fails when a rule of tools/lint that declares an
+// analyzer is in neither.
 package rules
 
 import (
@@ -67,13 +67,6 @@ var Analyzers = []*analysis.Analyzer{
 	files.Analyzer,
 	packages.Analyzer,
 	comments.Analyzer,
-}
-
-// V1 are the analyzers that hold v1's connector runtime (packages/go.work), which is frozen but still ships: rules
-// that guard the owner's build, not v3's shape. tap is in both, since each tree holds a recorder's tap until v1's
-// cutover.
-var V1 = []*analysis.Analyzer{
-	tap.Analyzer,
 }
 
 // Metrics is every metric the audit counts.

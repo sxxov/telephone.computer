@@ -13,12 +13,12 @@ import (
 
 var wantPattern = regexp.MustCompile("// want `([^`]*)`")
 
-// TestTap runs the analyzer on each fixture module (v1's runtime, v1's runtime untagged, and v3's core), in the
+// TestTap runs the analyzer on each fixture module (the core, and the core with its tap's file untagged), in the
 // builds with and without the recorder tag, and holds its findings to the `// want` marks in every Go file of the
 // fixture, those the loaded build leaves out included (analysistest reads those only for its own analyzers): the same
 // findings whichever build is type-checked.
 func TestTap(t *testing.T) {
-	for _, module := range []string{"runtime", "untagged", "core"} {
+	for _, module := range []string{"core", "untagged"} {
 		for _, tags := range []string{"", Tag} {
 			t.Run(module+"/tags="+tags, func(t *testing.T) {
 				dir := fixture.PrepareListed(t, filepath.Join("testdata", module))

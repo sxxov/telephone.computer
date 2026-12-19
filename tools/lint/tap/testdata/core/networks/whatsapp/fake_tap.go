@@ -1,6 +1,6 @@
 //go:build fake
 
-package mobile
+package whatsapp
 
 import wa "go.mau.fi/mautrix-whatsapp/pkg/connector"
 

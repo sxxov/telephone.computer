@@ -1,6 +1,6 @@
 //go:build !recorder
 
-package mobile
+package whatsapp
 
 import "go.mau.fi/mautrix-whatsapp/pkg/connector"
 

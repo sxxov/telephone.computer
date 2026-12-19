@@ -1,10 +1,9 @@
 // Command analyze runs our analyzers (rules.Analyzers) over every module go.work uses, tests included, in each build
 // workspace.Configurations names, checks that those builds read every hand-written file of ours (rule analysed), and
 // judges the names of the sqlc queries (rule verbs).
-// It fails on any finding: a rule lands with every finding it reports fixed. With -v1 it runs rules.V1 over v1's
-// connector runtime (packages/go.work) instead, in the host's build alone.
+// It fails on any finding: a rule lands with every finding it reports fixed.
 //
-//	analyze [-v1] [-dry-run] [-verbose] [patterns...]
+//	analyze [-dry-run] [-verbose] [patterns...]
 package main
 
 import (
@@ -98,24 +97,13 @@ func checkLintPaths(root string) error {
 	return scope.Lint.CheckTree(files)
 }
 
-var v1 = rules.Check{
-	Name:      "analyze -v1",
-	Analyzers: rules.V1,
-	Workspace: "packages/go.work",
-}
-
 func main() {
 	var opts rules.Options
-	onV1 := flag.Bool("v1", false, "run rules.V1 over v1's connector runtime (packages/go.work) instead")
 	opts.Register(flag.CommandLine)
 	flag.Parse()
-	run := check
-	if *onV1 {
-		run = v1
-	}
 	if err := checkLintPaths("."); err != nil {
 		fmt.Fprintln(os.Stderr, "analyze:", err)
 		os.Exit(1)
 	}
-	os.Exit(run.Run(".", flag.Args(), opts, os.Stdout, os.Stderr))
+	os.Exit(check.Run(".", flag.Args(), opts, os.Stdout, os.Stderr))
 }

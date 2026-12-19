@@ -19,7 +19,7 @@ import (
 const lint = "../../lint"
 
 // TestEveryAnalyzerIsOn is the meta-test: each rule's package in tools/lint that declares an Analyzer is switched on
-// under its own name, as an analyzer the check runs (Analyzers or V1) or a metric the audit counts (Metrics), never
+// under its own name, as an analyzer the check runs (Analyzers) or a metric the audit counts (Metrics), never
 // both; and each switched on is such a package. The rest of tools/lint are arch tests, which go test runs.
 func TestEveryAnalyzerIsOn(t *testing.T) {
 	t.Parallel()
@@ -33,27 +33,15 @@ func TestEveryAnalyzerIsOn(t *testing.T) {
 			declared = append(declared, entry.Name())
 		}
 	}
-	checks, metrics := listNames(slices.Concat(rules.Analyzers, rules.V1)), listNames(rules.Metrics)
+	checks, metrics := listNames(rules.Analyzers), listNames(rules.Metrics)
 	for _, name := range checks {
 		if slices.Contains(metrics, name) {
 			t.Errorf("%s is both an analyzer the check runs and a metric the audit counts; keep it in one", name)
 		}
 	}
 	if on := slices.Sorted(slices.Values(slices.Concat(checks, metrics))); !slices.Equal(declared, on) {
-		t.Fatalf("packages declaring an Analyzer %v, but Analyzers, V1 and Metrics switch on %v: add each to "+
+		t.Fatalf("packages declaring an Analyzer %v, but Analyzers and Metrics switch on %v: add each to "+
 			"rules.Analyzers or rules.Metrics under its package's name", declared, on)
-	}
-}
-
-// The recorder's hook is guarded in both trees, each of which holds a tap until v1's cutover: v3's in the WhatsApp
-// network package, v1's in its connector runtime.
-func TestTheRecordersHookIsGuardedInBothTrees(t *testing.T) {
-	t.Parallel()
-	in := func(list []*analysis.Analyzer) bool {
-		return slices.ContainsFunc(list, func(a *analysis.Analyzer) bool { return a.Name == "tap" })
-	}
-	if !in(rules.V1) || !in(rules.Analyzers) {
-		t.Errorf("tap in V1: %v, in Analyzers: %v; want it in both", in(rules.V1), in(rules.Analyzers))
 	}
 }
 

@@ -151,9 +151,9 @@ sources = [
 [task_templates.after-rules]
 outputs = []
 wait_for = [
-  "check:fmt", "check:vet", "check:lint", "check:analyzers", "check:analyzers-v1", "check:audit", "check:links",
-  "check:binaries", "check:suppressions", "check:tidy", "check:licence", "check:sensitivity", "check:recipes",
-  "check:gen", "check:buf", "check:swiftlint", "check:swift-format", "check:ktlint",
+  "check:fmt", "check:vet", "check:lint", "check:analyzers", "check:audit", "check:links", "check:binaries",
+  "check:suppressions", "check:tidy", "check:licence", "check:sensitivity", "check:recipes", "check:gen", "check:buf",
+  "check:swiftlint", "check:swift-format", "check:ktlint",
 ]
 
 [tasks."check:fmt"]
@@ -208,12 +208,6 @@ description = "Run our own analyzers (the rules in tools/lint) over go.work's mo
 extends = "check"
 sources = ["**/*"]
 run = "go run ./tools/cmd/reuse go run ./tools/cmd/analyze"
-
-[tasks."check:analyzers-v1"]
-description = "Run the analyzers that also hold v1's connector runtime (rules.V1, packages/go.work), failing on any finding"
-extends = "check"
-sources = ["**/*"]
-run = "go run ./tools/cmd/reuse go run ./tools/cmd/analyze -v1"
 
 [tasks."check:audit"]
 description = "Run the audit (tools/cmd/audit, RFC 11.5), failing on any finding"

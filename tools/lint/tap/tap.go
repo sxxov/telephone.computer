@@ -1,8 +1,7 @@
 // Package tap reports setting mautrix-whatsapp's connector.NewMC anywhere but the recorder's tap. NewMC is the hook
 // that hands every whatsmeow event, raw, to whoever sets it, before the connector changes it. Only the recorder's tap
-// may set it: recorder_tap.go in the WhatsApp network package, core/networks/whatsapp, or in v1's connector runtime's
-// mobile until v1 is cut over, and only while its //go:build line needs the recorder tag, so no release build holds a
-// tap. The rule runs over v3 (rules.Analyzers) and v1 (rules.V1) alike.
+// may set it: recorder_tap.go in the WhatsApp network package, core/networks/whatsapp, and only while its //go:build
+// line needs the recorder tag, so no release build holds a tap.
 //
 // A file excluded from the build being checked (another tag, another GOOS) is read as syntax, so one run covers every
 // build; the type-checked files are matched by object, which a local name cannot fool.
@@ -34,11 +33,9 @@ const (
 	Tag = scope.RecorderTag
 )
 
-// options are lint.yml's settings for the rule: the packages of ours whose TapFile may set the hook, and v1's, by
-// import path, since v1's runtime lies outside the v3 tree until its cutover.
+// options are lint.yml's settings for the rule: the packages of ours whose TapFile may set the hook.
 type options struct {
 	Packages []scope.Package `yaml:"packages"`
-	V1       []string        `yaml:"v1"`
 }
 
 var settings = scope.ReadSettings[options](scope.Lint.Analyzers, "tap")
@@ -49,7 +46,7 @@ var TapPackages = func() []string {
 	for _, p := range settings.Packages {
 		packages = append(packages, string(p))
 	}
-	return append(packages, settings.V1...)
+	return packages
 }()
 
 // Analyzer reports an assignment to connector.NewMC, or its address taken, outside the recorder's tap.

@@ -312,10 +312,8 @@ analyzers:
   # Only the recorder's tap sets connector.NewMC, in its tap file, under the recorder build tag.
   tap:
     settings:
-      # The packages whose tap file may set the hook: the WhatsApp network package; and v1's runtime, by its import
-      # path, which lies outside the v3 tree until v1's cutover.
+      # The packages whose tap file may set the hook: the WhatsApp network package.
       packages: [core/networks/whatsapp]
-      v1: [telephone.computer/connector-runtime/mobile]
 
   # A tools test reads a file above the tools module only through tools/internal/fixture.
   climb:
