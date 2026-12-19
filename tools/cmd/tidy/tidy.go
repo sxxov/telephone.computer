@@ -18,7 +18,7 @@ import (
 	"telephone.computer/tools/internal/workspace"
 )
 
-// Tidy is one run over a repository's workspaces.
+// Tidy is one run over a repository's workspace.
 type Tidy struct {
 	Root                   string
 	Out                    io.Writer
@@ -28,23 +28,19 @@ type Tidy struct {
 // module is one workspace module: its folder, relative to the root, and its path.
 type module struct{ dir, path string }
 
-// Run tidies each go.work in works (relative to Root) and returns 0 when all is tidy (or now tidied), 1 when -check
-// found something to change, 2 when tidy could not run.
-func (t Tidy) Run(ctx context.Context, works []string) int {
+// Run tidies Root's go.work and returns 0 when all is tidy (or now tidied), 1 when -check found something to change,
+// 2 when tidy could not run.
+func (t Tidy) Run(ctx context.Context) int {
 	root, _, err := workspace.Resolve(t.Root, "")
 	if err != nil {
 		t.say("tidy: %v\n", err)
 		return 2
 	}
 	t.Root = root
-	var problems []string
-	for _, work := range works {
-		found, err := t.syncWorkspace(ctx, work)
-		if err != nil {
-			t.say("tidy: %s: %v\n", work, err)
-			return 2
-		}
-		problems = append(problems, found...)
+	problems, err := t.syncWorkspace(ctx, workspace.Default)
+	if err != nil {
+		t.say("tidy: %s: %v\n", workspace.Default, err)
+		return 2
 	}
 	for _, problem := range problems {
 		t.say("%s\n", problem)

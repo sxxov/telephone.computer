@@ -20,8 +20,6 @@ type Check struct {
 	Analyzers []*analysis.Analyzer
 	// Extra adds findings that no analyzer produces, under rules of their own; it may be nil.
 	Extra func(root string) (rules []string, found []findings.Finding, err error)
-	// Workspace is the go.work file, relative to the root, whose modules the check loads; empty is workspace.Default.
-	Workspace string
 	// Configurations are the builds the analyzers load, each over the patterns in its modules; nil loads the host's
 	// build alone. A finding two builds share counts once.
 	Configurations []workspace.Configuration
@@ -34,7 +32,7 @@ type Check struct {
 // code: 0 when nothing is found, 1 on any finding, 2 when the check could not run.
 func (c Check) Run(root string, patterns []string, opts Options, stdout, stderr io.Writer) int {
 	if len(patterns) == 0 {
-		modules, err := workspace.ReadModules(root, c.Workspace)
+		modules, err := workspace.ListModules(root)
 		if err != nil {
 			return c.fail(stderr, err)
 		}
@@ -85,7 +83,7 @@ func (c Check) Collect(root string, patterns []string) ([]string, []findings.Fin
 	var rules []string
 	var found []findings.Finding
 	if len(c.Analyzers) > 0 {
-		dir, gowork, err := workspace.Resolve(root, c.Workspace)
+		dir, gowork, err := workspace.Resolve(root, workspace.Default)
 		if err != nil {
 			return nil, nil, err
 		}

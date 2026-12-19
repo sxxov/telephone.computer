@@ -4,7 +4,7 @@ package whatsapp
 
 import wa "go.mau.fi/mautrix-whatsapp/pkg/connector"
 
-// v3's place for the hook: the WhatsApp network package's tap, built only under the recorder tag.
+// The one place for the hook: the WhatsApp network package's tap, built only under the recorder tag.
 func init() {
 	wa.NewMC = newRecorderMC
 }

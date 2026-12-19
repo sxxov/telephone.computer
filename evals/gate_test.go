@@ -65,14 +65,18 @@ func TestTheGateHoldsEveryMetric(t *testing.T) {
 	}
 }
 
-// A metric that is better neither higher nor lower is refused, and the suggestion's gate holds Ask's and the
-// citations' metrics.
-func TestTheGateReadsEachMetricsDirection(t *testing.T) {
+// A metric that is better neither higher nor lower is refused, since the gate could not tell a pass.
+func TestAMetricBetterNeitherWayIsRefused(t *testing.T) {
 	t.Parallel()
 	sideways := []byte(`{"tasks":{"generate_suggestion":{"cited":{"better":"sideways","floor":0.8}}}}`)
 	if _, err := readThresholds(generateSuggestionDataset, sideways); err == nil {
 		t.Error("a sideways metric was taken; want an error")
 	}
+}
+
+// The suggestion's gate holds Ask's and the citations' metrics.
+func TestTheSuggestionGateHoldsAskAndCitations(t *testing.T) {
+	t.Parallel()
 	b, err := readGateBar(generateSuggestionDataset)
 	for _, name := range []string{"ask_used", "cited"} {
 		if _, ok := b.metrics[name]; err != nil || !ok {

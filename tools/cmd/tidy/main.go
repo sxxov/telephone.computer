@@ -24,12 +24,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-
-	"telephone.computer/tools/internal/workspace"
 )
-
-// Workspaces are the go.work files tidy covers.
-var Workspaces = []string{workspace.Default}
 
 func main() {
 	var tidy Tidy
@@ -40,7 +35,7 @@ func main() {
 	flag.Parse()
 	tidy.Root, tidy.Out = ".", os.Stdout
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
-	code := tidy.Run(ctx, Workspaces)
+	code := tidy.Run(ctx)
 	stop()
 	os.Exit(code)
 }

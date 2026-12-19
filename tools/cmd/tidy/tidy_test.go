@@ -55,7 +55,7 @@ func runTidy(t *testing.T, root string, tidy Tidy) (int, string) {
 	t.Helper()
 	var out strings.Builder
 	tidy.Root, tidy.Out = root, &out
-	return tidy.Run(t.Context(), []string{"go.work"}), out.String()
+	return tidy.Run(t.Context()), out.String()
 }
 
 // A module that imports another workspace module only through a test gets the replace and the require it needs.
